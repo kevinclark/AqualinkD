@@ -60,6 +60,7 @@
 #include "json_messages.h"
 #include "aq_systemutils.h"
 #include "auto_configure.h"
+#include "startup_probe.h"
 
 #ifdef AQ_MANAGER
 #include "rs485mon.h"
@@ -830,6 +831,7 @@ void main_loop()
   //int delayAckCnt = 0;
   bool got_probe = false;
   bool got_probe_extended = false;
+  startup_probe_state startup_probe = {false, 0};
   bool got_probe_rssa = false;
   bool print_once = false;
   int blank_read_reconnect = MAX_ZERO_READ_BEFORE_RECONNECT; // Will get reset if non blocking
@@ -1019,6 +1021,14 @@ void main_loop()
       packet_length = get_packet(rs_fd, packet_buffer);
 */ 
     packet_length = get_packet(rs_fd, packet_buffer);
+
+    // Panel may never probe the extended ID but keep sending (unanswered) start-up frames to it.
+    if (packet_length > 0 && got_probe_extended == false && _aqconfig_.extended_device_id != 0x00) {
+      if (startup_probe_check(&startup_probe, _aqconfig_.extended_device_id, packet_buffer[PKT_DEST], packet_buffer[PKT_CMD]) == STARTUP_PROBE_UNANSWERED) {
+        LOG(AQUA_LOG,LOG_NOTICE, "No probe on '0x%02hhx' Extended Protocol, but panel start-up frames to it went unanswered %d times, taking it\n",_aqconfig_.extended_device_id,STARTUP_UNANSWERED_LIMIT);
+        got_probe_extended = true;
+      }
+    }
 
     if (packet_length > 0 && auto_config_complete == false) {
       blank_read = 0;

@@ -550,10 +550,14 @@ void *set_aqualink_iaqtouch_device_on_off( void *ptr )
   // The key is a toggle, and setDeviceState checked the LED when the request arrived. If the same request
   // arrives again before the first press lands, both pass that check, so look at the button again now.
   // Same mapping as updateAQButtonFromPageButton: 0 off, anything else (on, flash, enable, dimmer %) on.
+  // Queued presses don't run in the order they were asked for, so aim for the latest request (setDeviceState).
   // PDA panels keep the old behaviour (not tested there).
-  if (!isPDA_PANEL && (pButton->state != 0x00) == (state == ON)) {
-    LOG(IAQT_LOG, LOG_NOTICE, "'%s' is already %s, not pressing\n", button->label, (state == ON)?"ON":"OFF");
-    goto f_end;
+  if (!isPDA_PANEL) {
+    bool on = (button->runtime_sec == 0) ? button->iaqt_requested_on : (state == ON);
+    if ((pButton->state != 0x00) == on) {
+      LOG(IAQT_LOG, LOG_NOTICE, "'%s' is already %s, not pressing\n", button->label, on?"ON":"OFF");
+      goto f_end;
+    }
   }
 
   send_aqt_cmd(pButton->keycode);
@@ -575,6 +579,8 @@ void *set_aqualink_iaqtouch_device_on_off( void *ptr )
   // Turn spa off need to read message if heater is on AND hit ok......
 
   f_end:
+  if (!isPDA_PANEL && __sync_fetch_and_add(&button->iaqt_presses_queued, 0) > 0)
+    __sync_sub_and_fetch(&button->iaqt_presses_queued, 1);
   goto_iaqt_page(IAQ_PAGE_HOME, aqdata);
   cleanAndTerminateThread(threadCtrl);
 

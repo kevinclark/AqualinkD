@@ -108,6 +108,8 @@ typedef struct aqualinkkey
   uint8_t special_mask;
   void *special_mask_ptr;
   uint32_t runtime_sec;
+  int iaqt_presses_queued;  // iAQ Touch on/off presses queued and not yet finished (see setDeviceState)
+  bool iaqt_requested_on;   // latest state asked for while one is queued
 } aqkey;
 
 

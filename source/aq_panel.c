@@ -1511,7 +1511,15 @@ bool setDeviceState(struct aqualinkdata *aqdata, int deviceIndex, bool isON, req
   }
   */
 
-  if ((button->led->state == OFF && isON == false) ||
+  // A queued iAQ Touch on/off press hasn't moved the LED yet, so the check below would drop an opposite
+  // request that arrives meanwhile. Compare against the latest request instead; the press itself looks at
+  // the button again and drives it to the latest request. Buttons with a runtime are left as before.
+  if (button->runtime_sec == 0 && __sync_fetch_and_add(&button->iaqt_presses_queued, 0) > 0) {
+    if (button->iaqt_requested_on == isON) {
+      LOG(PANL_LOG, LOG_INFO, "received '%s' for '%s', already requested, Ignoring\n", (isON == false ? "OFF" : "ON"), button->name);
+      return false;
+    }
+  } else if ((button->led->state == OFF && isON == false) ||
       (isON > 0 && (button->led->state == ON || button->led->state == FLASH ||
                      button->led->state == ENABLE))) {
     LOG(PANL_LOG, LOG_INFO, "received '%s' for '%s', already '%s', Ignoring\n", (isON == false ? "OFF" : "ON"), button->name, (isON == false ? "OFF" : "ON"));
@@ -1598,6 +1606,8 @@ bool setDeviceState(struct aqualinkdata *aqdata, int deviceIndex, bool isON, req
             //LOG(PANL_LOG, LOG_NOTICE, "********** USE iaqualink2 ********\n");
             set_iaqualink_aux_state(button, isON);
           } else {
+            button->iaqt_requested_on = isON;
+            __sync_add_and_fetch(&button->iaqt_presses_queued, 1);
             aq_programmer(AQ_SET_IAQTOUCH_DEVICE_ON_OFF, button, (isON == false ? OFF : ON), deviceIndex, aqdata);
             set_pre_state = false;
           }

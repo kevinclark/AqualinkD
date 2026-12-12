@@ -28,6 +28,8 @@
 #include "aq_programmer.h"
 #include "rs_msg_utils.h"
 #include "devices_jandy.h"
+#include <unistd.h>
+#include "aq_panel.h"
 
 
 #define NEW_POLL_CYCLE
@@ -1115,6 +1117,23 @@ if not programming && poll packet {
         if (iaqt_queue_cmd(KEY_IAQTCH_HOMEP_KEY08))
           _currentPage = NUL;
         _pollCnt = 0;
+      }
+
+      // RACE TEST ONLY, not for upstream: one-shot. Right after the idle poll queues "Other devices", start a
+      // press job, so it reads the page before the panel starts the Devices page. Armed by /run/iaqt_race_arm.
+      {
+        extern unsigned char _iaqt_pgm_command;
+        if (_pollCnt == 0 && _iaqt_pgm_command == KEY_IAQTCH_HOMEP_KEY08 && unlink("/run/iaqt_race_arm") == 0) {
+          for (int b = 0; b < aqdata->total_buttons; b++) {
+            if (aqdata->aqbuttons[b].name != NULL && strcmp(aqdata->aqbuttons[b].name, "Aux_V11") == 0) {
+              int v = (aqdata->aqbuttons[b].led != NULL && aqdata->aqbuttons[b].led->state != OFF) ? 0 : 1;
+              LOG(IAQT_LOG, LOG_NOTICE, "RACE TEST: idle 0x18 queued, page now 0x%02hhx, requesting %s=%d\n",
+                  _currentPage, aqdata->aqbuttons[b].name, v);
+              panel_device_request(aqdata, ON_OFF, b, v, NET_API);
+              break;
+            }
+          }
+        }
       }
 
       //if ( (isPDA_PANEL || isVirtualButtonEnabled() || PANEL_SIZE() >= 16) && !in_iaqt_programming_mode(aqdata) ) {

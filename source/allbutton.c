@@ -116,6 +116,14 @@ void processLEDstate(struct aqualinkdata *aqdata, unsigned char *packet, logmask
     }
   }
 #endif
+
+  // The LED states above are now the panel's, not start-up defaults (mqtt_alive_after_panel_read).
+  // Release, so whoever reads the flag also sees them.
+  if (!__atomic_load_n(&aqdata->panel_state_read, __ATOMIC_RELAXED)) {
+    __atomic_store_n(&aqdata->panel_state_read, true, __ATOMIC_RELEASE);
+    if (_aqconfig_.mqtt_alive_after_panel_read)
+      SET_DIRTY(aqdata->is_dirty);
+  }
 }
 
 void setUnits(char *msg, struct aqualinkdata *aqdata)

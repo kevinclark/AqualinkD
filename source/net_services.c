@@ -679,6 +679,29 @@ void send_mqtt_string_msg(struct mg_connection *nc, const char *dev_name, const 
 
 #define MQTT_TIMED_UDATE 300 //(in seconds)
 
+// MQTT Alive payload. Normally "1" from the moment MQTT connects. With mqtt_alive_after_panel_read it stays "0"
+// until the first panel LED status has been applied (processLEDstate), so subscribers don't take the start-up
+// defaults as the panel's state. PDA panels never call processLEDstate, so the option does nothing there.
+static const char *mqtt_alive_payload()
+{
+  if (!_aqconfig_.mqtt_alive_after_panel_read || isPDA_PANEL)
+    return MQTT_ON;
+
+  return __atomic_load_n(&_aqualink_data->panel_state_read, __ATOMIC_ACQUIRE) ? MQTT_ON : MQTT_OFF;
+}
+
+static const char *_last_mqtt_alive = MQTT_ON;
+static bool _mqtt_alive_stale = false; // Alive changed during a broadcast; the net loop broadcasts again
+
+static void send_mqtt_alive(struct mg_connection *nc, const char *alive)
+{
+  char aq_topic[30];
+  snprintf(aq_topic, 24, "%s/%s", _aqconfig_.mqtt_aq_topic, MQTT_LWM_TOPIC);
+  LOG(NET_LOG,LOG_NOTICE, "MQTT: sending Alive message %s\n", alive);
+  send_mqtt(nc, aq_topic, alive);
+  _last_mqtt_alive = alive;
+}
+
 void mqtt_broadcast_aqualinkstate(struct mg_connection *nc)
 {
   int i;
@@ -704,6 +727,12 @@ void mqtt_broadcast_aqualinkstate(struct mg_connection *nc)
   }
 
 //LOG(NET_LOG,LOG_INFO, "mqtt_broadcast_aqualinkstate: START\n");
+
+  // Read before the states below: a "0" goes out ahead of them, a "1" only after them (end of this function),
+  // so no start-up default is ever published under Alive "1".
+  const char *alive = mqtt_alive_payload();
+  if (strcmp(alive, MQTT_OFF) == 0 && strcmp(alive, _last_mqtt_alive) != 0)
+    send_mqtt_alive(nc, alive);
 
   if (_aqualink_data->service_mode_state != _last_mqtt_aqualinkdata.service_mode_state) {
      _last_mqtt_aqualinkdata.service_mode_state = _aqualink_data->service_mode_state;
@@ -1027,6 +1056,12 @@ void mqtt_broadcast_aqualinkstate(struct mg_connection *nc)
       _last_mqtt_aqualinkdata.sensors[i].value = _aqualink_data->sensors[i].value;
     }
   }
+
+  if (strcmp(alive, _last_mqtt_alive) != 0)
+    send_mqtt_alive(nc, alive);
+
+  // The panel may have been read while this ran; its dirty flag is cleared after we return, so ask for another pass.
+  _mqtt_alive_stale = (strcmp(mqtt_alive_payload(), _last_mqtt_alive) != 0);
 }
 
 
@@ -2808,8 +2843,9 @@ static void ev_handler(struct mg_connection *nc, int ev, void *ev_data) {
       mg_mqtt_sub(nc, &sub_opts);
       
       LOG(NET_LOG,LOG_INFO, "MQTT: sending Alive message (last will message)\n");
+      _last_mqtt_alive = mqtt_alive_payload();
       snprintf(aq_topic, 24, "%s/%s", _aqconfig_.mqtt_aq_topic,MQTT_LWM_TOPIC);
-      send_mqtt(nc, aq_topic ,MQTT_ON);
+      send_mqtt(nc, aq_topic ,_last_mqtt_alive);
 
       publish_mqtt_discovery( _aqualink_data, nc);
     }
@@ -2925,6 +2961,7 @@ void start_mqtt(struct mg_mgr *mgr) {
   } else {
     set_mqttconnecting(nc);
     reset_last_mqtt_status();
+    _last_mqtt_alive = MQTT_ON; // new connection: a "0" is due again before any state (mqtt_alive_after_panel_read)
     _mqtt_exit_flag = false; // set here to stop multiple connects, if it fails truley fails it will get set to false.
   }
 
@@ -3029,7 +3066,8 @@ void *net_services_thread( void *ptr )
   {
     mg_mgr_poll(&_mgr, (_aqualink_data->simulator_active != SIM_NONE)?10:100);
 
-    if (aqdata->is_dirty == true /*|| _broadcast == true*/) {
+    if (aqdata->is_dirty == true || _mqtt_alive_stale /*|| _broadcast == true*/) {
+      _mqtt_alive_stale = false;
       _broadcast_aqualinkstate(_mgr.conns);
       CLEAR_DIRTY(aqdata->is_dirty);
 #ifdef DEBUG_SET_IF_CHANGED

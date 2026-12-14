@@ -1165,6 +1165,9 @@ void main_loop()
       _aqconfig_.extended_device_id = 0x00;
       _aqconfig_.extended_device_id_programming = false;
     }
+    if (_aqconfig_.mqtt_alive_after_panel_read) {
+      LOG(AQUA_LOG,LOG_WARNING, "%s is not supported in PDA mode, MQTT Alive will be sent on connect\n",CFG_N_mqtt_alive_after_panel_read);
+    }
   }
 #endif
 

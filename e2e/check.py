@@ -59,6 +59,14 @@ for name, late in (("branch-on", False), ("branch-on-late", True), ("branch-on-c
     expect(name, "Alive" in r and "Filter_Pump" in r and r.index("Alive") < r.index("Filter_Pump"),
            f"broker log: Alive 0 reaches the broker before any Filter_Pump ({r[:4]})")
 
+c = load("branch-on-broker-late")
+if c is not None:
+    bstart = [float(l.split()[0]) for l in open(OUT / "branch-on-broker-late" / "broker.txt") if "started" in l]
+    t0 = float(open(OUT / "branch-on-broker-late" / "start.txt").read().split()[0])
+    bs = bstart[0] - t0 if bstart else 99
+    early0 = [t for t, p in alive(c) if p == "0" and bs < t < c["status"][0]]
+    expect("branch-on-broker-late", bool(early0), f"reconnected after the failed first connect and before the first status, Alive 0 then ({r2(alive(c))}, broker up {bs:.2f})")
+
 # A first status whose checksum is 0x00 (the AllButton duplicate filter's initial value) is still applied:
 # the probes before it have already set last_checksum.
 c = load("master-chk0")

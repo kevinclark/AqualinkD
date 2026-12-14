@@ -8,7 +8,7 @@ Everything AqualinkD writes back (ACKs) is read and discarded. Prints one line p
 import argparse, os, select, time, tty
 
 DLE, STX, ETX = 0x10, 0x02, 0x03
-CMD_PROBE, CMD_STATUS = 0x00, 0x02
+CMD_PROBE, CMD_STATUS, CMD_MSG = 0x00, 0x02, 0x03
 
 def frame(dest, cmd, data=b""):
     body = bytes([DLE, STX, dest, cmd]) + bytes(data)
@@ -31,6 +31,7 @@ def main():
     ap.add_argument("--leds2", default="00 00 00 00 00")
     ap.add_argument("--duration", type=float, default=30)
     ap.add_argument("--no-status", action="store_true")
+    ap.add_argument("--msgs-from", type=float, default=-1)  # from then on, a changing AIR TEMP message every 1 s
     a = ap.parse_args()
 
     master, slave = os.openpty()
@@ -43,7 +44,8 @@ def main():
     leds = bytes.fromhex(a.leds)
     leds2 = bytes.fromhex(a.leds2)
     t0 = time.time()
-    next_probe = next_status = 0.0
+    next_probe = next_status = next_msg = 0.0
+    msg_n = 0
     phase = None
     while time.time() - t0 < a.duration:
         now = time.time() - t0
@@ -59,6 +61,13 @@ def main():
                 phase = p
             os.write(master, frame(a.dest, CMD_STATUS, cur))
             next_status = now + 0.5
+        if a.msgs_from >= 0 and now >= a.msgs_from and now >= next_msg:
+            text = f"AIR TEMP {60 + msg_n % 30}`F".ljust(16).encode()
+            os.write(master, frame(a.dest, CMD_MSG, b"\x00" + text))
+            if msg_n == 0:
+                print(f"{time.time():.3f} panel: now sending AIR TEMP messages every 1 s", flush=True)
+            msg_n += 1
+            next_msg = now + 1.0
         r, _, _ = select.select([master], [], [], 0.02)
         if r:
             try:

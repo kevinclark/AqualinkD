@@ -75,6 +75,37 @@ if m is not None:
     expect("branch-on-reconnect", after and after[0][1] == "1" and all(p == "1" for _, p in after),
            f"after the broker restart Alive is 1 at reconnect, no 0 ({after})")
 
+def received(name):
+    """Topics the broker received from AqualinkD, in order, from mosquitto's own log."""
+    out = []
+    for line in open(OUT / name / "mosq.log", errors="replace"):
+        if "Received PUBLISH from aqualinkd" in line and "'aqualinkd/" in line:
+            topic = line.split("'")[1].split("/")[-1]
+            if topic in ("Alive", "Filter_Pump"):
+                out.append(topic)
+    return out
+
+m, log = load("branch-on-broker-late")
+if m is not None:
+    r = received("branch-on-broker-late")
+    first_alive = r.index("Alive") if "Alive" in r else 99
+    first_pump = r.index("Filter_Pump") if "Filter_Pump" in r else 99
+    expect("branch-on-broker-late", first_alive < first_pump, f"broker down at start: AqualinkD's first Alive reaches the broker before any Filter_Pump ({r[:5]})")
+    a = [(t, p) for t, k, p in m if k == "Alive"]
+    ones = [t for t, p in a if p == "1" and t > 1]
+    expect("branch-on-broker-late", ones and ones[0] >= STATUS_AT, f"Alive 1 only after the first status ({a})")
+    expect("branch-on-broker-late", "Alive" in r and "Filter_Pump" in r, f"judged real traffic ({len(r)} publishes)")
+
+m, log = load("branch-on")
+if m is not None:
+    r = received("branch-on")
+    expect("branch-on", r and r[0] == "Alive", f"broker log: first publish received is Alive ({r[:4]})")
+
+m, log = load("master")
+if m is not None:
+    r = received("master")
+    expect("master", r and r[0] == "Filter_Pump", f"broker log, stock: a Filter_Pump default reaches the broker before Alive ({r[:4]})")
+
 print(f"judged {judged} checks, {len(fails)} failed")
 if judged == 0 or fails:
     print("\n".join(fails)); sys.exit(1)

@@ -130,6 +130,7 @@ struct aqconfig
   //bool log_raw_RS_bytes;
 
   bool mqtt_timed_update;
+  bool mqtt_alive_after_panel_read;
   bool sync_panel_time;
   bool enable_scheduler;
   int8_t schedule_event_mask; // Was int16_t, but no need
@@ -300,6 +301,7 @@ int _numCfgParams;
 #define CFG_N_mqtt_discovery_topic              "mqtt_discovery_topic"
 #define CFG_N_mqtt_discovery_use_mac            "mqtt_discovery_use_mac"
 #define CFG_N_mqtt_timed_update                 "mqtt_timed_update"
+#define CFG_N_mqtt_alive_after_panel_read       "mqtt_alive_after_panel_read"
 #define CFG_N_mqtt_cert_dir                     "mqtt_cert_dir"
 #define CFG_N_convert_mqtt_temp                 "mqtt_convert_temp_to_c"
 

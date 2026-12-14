@@ -471,6 +471,7 @@ struct aqualinkdata
 {
   //panel_status panelstatus;
   uint16_t status_mask;
+  bool panel_state_read; // set once the first panel LED status has been applied (mqtt_alive_after_panel_read)
   //char version[AQ_MSGLEN*2]; // Will be replaced by below in future
   //char revision[AQ_MSGLEN]; // Will be replaced by below in future
   uint8_t updatetype;

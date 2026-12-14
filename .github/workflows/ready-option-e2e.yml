@@ -9,7 +9,7 @@ permissions:
   contents: read
 env:
   MASTER_SHA: 102411894d1d72023e7b9014d1b61f63fefaf79b
-  BRANCH_SHA: cd11ded234b71ce829e85c1ea4e59d3361b9e7e6
+  BRANCH_SHA: ecb98cbd619bb07150587a97faebe7a09a027af3
 jobs:
   e2e:
     runs-on: ubuntu-24.04

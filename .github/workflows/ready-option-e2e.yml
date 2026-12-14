@@ -16,9 +16,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { repository: kevinclark/AqualinkD, ref: ${{ env.MASTER_SHA }}, path: master }
+        with:
+          repository: kevinclark/AqualinkD
+          ref: ${{ env.MASTER_SHA }}
+          path: master
       - uses: actions/checkout@v4
-        with: { repository: kevinclark/AqualinkD, ref: ${{ env.BRANCH_SHA }}, path: branch }
+        with:
+          repository: kevinclark/AqualinkD
+          ref: ${{ env.BRANCH_SHA }}
+          path: branch
       - name: Packages
         run: |
           sudo apt-get update -qq
@@ -48,4 +54,7 @@ jobs:
         run: python3 -I e2e/check.py out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: ready-option-e2e, path: out, retention-days: 30 }
+        with:
+          name: ready-option-e2e
+          path: out
+          retention-days: 30

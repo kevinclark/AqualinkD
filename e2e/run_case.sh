@@ -53,6 +53,7 @@ elif [ -n "${RESTART_BROKER_AT:-}" ]; then   # drop and restore the broker (reta
 else
   sleep "$SECS"
 fi
+date +"%s.%N aqualinkd: stop" > "$D/end.txt"
 kill $AQ; wait $AQ 2>/dev/null
 kill $SUB $PANEL 2>/dev/null; wait 2>/dev/null
 python3 -I "$(dirname "$0")/timeline.py" "$D"

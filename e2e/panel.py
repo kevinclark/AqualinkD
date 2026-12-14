@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Fake Jandy RS panel on a pty, for the mqtt_alive_after_panel_read end-to-end test.
+
+Writes the pty's slave path to --path-file, then, to --dest: probes every 0.1 s from the start; from --status-at
+seconds on, also a CMD_STATUS (5 LED bytes) every 0.5 s. --status2-at switches to --leds2 (a changed status).
+Everything AqualinkD writes back (ACKs) is read and discarded. Prints one line per phase change with a timestamp.
+"""
+import argparse, os, select, time, tty
+
+DLE, STX, ETX = 0x10, 0x02, 0x03
+CMD_PROBE, CMD_STATUS = 0x00, 0x02
+
+def frame(dest, cmd, data=b""):
+    body = bytes([DLE, STX, dest, cmd]) + bytes(data)
+    chk = sum(body) & 0xFF
+    raw = bytes([dest, cmd]) + bytes(data) + bytes([chk])
+    esc = bytearray()
+    for b in raw:                      # a DLE inside the packet is sent as DLE NUL (aq_serial.c get_packet)
+        esc.append(b)
+        if b == DLE:
+            esc.append(0x00)
+    return bytes([DLE, STX]) + bytes(esc) + bytes([DLE, ETX])
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--path-file", required=True)
+    ap.add_argument("--dest", type=lambda s: int(s, 0), default=0x0a)
+    ap.add_argument("--status-at", type=float, default=8.0)
+    ap.add_argument("--leds", default="00 10 00 00 00")   # Filter_Pump LED (aqualinkleds[6]) on
+    ap.add_argument("--status2-at", type=float, default=-1)
+    ap.add_argument("--leds2", default="00 00 00 00 00")
+    ap.add_argument("--duration", type=float, default=30)
+    ap.add_argument("--no-status", action="store_true")
+    a = ap.parse_args()
+
+    master, slave = os.openpty()
+    tty.setraw(master)
+    os.set_blocking(master, False)
+    with open(a.path_file + ".tmp", "w") as f:
+        f.write(os.ttyname(slave))
+    os.rename(a.path_file + ".tmp", a.path_file)
+
+    leds = bytes.fromhex(a.leds)
+    leds2 = bytes.fromhex(a.leds2)
+    t0 = time.time()
+    next_probe = next_status = 0.0
+    phase = None
+    while time.time() - t0 < a.duration:
+        now = time.time() - t0
+        if now >= next_probe:
+            os.write(master, frame(a.dest, CMD_PROBE))
+            next_probe = now + 0.1
+        if not a.no_status and now >= a.status_at and now >= next_status:
+            cur = leds2 if (a.status2_at >= 0 and now >= a.status2_at) else leds
+            p = "status " + cur.hex(" ")
+            if p != phase:
+                chk = (DLE + STX + a.dest + CMD_STATUS + sum(cur)) & 0xFF
+                print(f"{time.time():.3f} panel: now sending {p} (checksum 0x{chk:02x})", flush=True)
+                phase = p
+            os.write(master, frame(a.dest, CMD_STATUS, cur))
+            next_status = now + 0.5
+        r, _, _ = select.select([master], [], [], 0.02)
+        if r:
+            try:
+                os.read(master, 4096)
+            except BlockingIOError:
+                pass
+
+if __name__ == "__main__":
+    main()

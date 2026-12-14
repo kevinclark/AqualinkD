@@ -51,6 +51,9 @@ jobs:
           sudo -E $R branch-on-pda   $B $BW 12 "panel_type = PD-8 Combo\ndevice_id=0x60\n$ON" --dest 0x60 --no-status
           sudo -E BROKER_START_AT=4 $R branch-on-broker-late $B $BW 15 "$ON"
           sudo -E RESTART_BROKER_AT=14 $R branch-on-reconnect $B $BW 26 "$ON" --status2-at 18 --leds2 "00 00 00 00 00"
+      - name: Readable output
+        if: always()
+        run: sudo chmod -R a+rX out
       - name: Check
         run: python3 -I e2e/check.py out
       - uses: actions/upload-artifact@v4

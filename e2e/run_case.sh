@@ -4,7 +4,7 @@
 # usage: run_case.sh <name> <aqualinkd binary> <web dir> <seconds> "<extra conf lines>" [panel.py args...]
 set -u
 NAME=$1 BIN=$2 WEB=$3 SECS=$4 EXTRA=$5; shift 5
-D=$PWD/out/$NAME; mkdir -p "$D"; rm -f "$D"/*
+D=$PWD/out/$NAME; mkdir -p "$D"; rm -f "$D"/*; : > "$D/broker.txt"
 pkill -x mosquitto; sleep 0.5
 printf 'listener 1883 127.0.0.1\nallow_anonymous true\npersistence false\n' > "$D/mosq.conf"
 mosquitto -c "$D/mosq.conf" -d; sleep 0.5
@@ -32,11 +32,11 @@ date +"%s.%N aqualinkd: start" > "$D/start.txt"
 AQ=$!
 if [ -n "${RESTART_BROKER_AT:-}" ]; then   # drop and restore the broker (retained messages lost) mid-run
   sleep "$RESTART_BROKER_AT"
-  kill $SUB; pkill -x mosquitto; date +"%s.%N broker: stopped" >> "$D/panel.txt"; sleep 2
+  kill $SUB; pkill -x mosquitto; date +"%s.%N broker: stopped" >> "$D/broker.txt"; sleep 2
   mosquitto -c "$D/mosq.conf" -d; sleep 0.3
   mosquitto_sub -h 127.0.0.1 -v -F '%U %t %p' -t aqualinkd/Alive -t aqualinkd/Filter_Pump >> "$D/mqtt.txt" &
   SUB=$!
-  date +"%s.%N broker: restarted (empty)" >> "$D/panel.txt"
+  date +"%s.%N broker: restarted (empty)" >> "$D/broker.txt"
   sleep "$(python3 -c "print($SECS - $RESTART_BROKER_AT - 2.3)")"
 else
   sleep "$SECS"

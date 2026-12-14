@@ -41,20 +41,26 @@ if m is not None:
     expect("branch-on", ones and ones[0] >= STATUS_AT, f"Alive 1 only after the first status at {STATUS_AT}s ({ones[:1]})")
     pump_on = [t for t, p in pu if p == "1"]
     expect("branch-on", pump_on and ones and pump_on[0] <= ones[0], f"Filter_Pump 1 published no later than Alive 1 (pump {pump_on[:1]}, alive {ones[:1]})")
+    order = [(k, p) for _, k, p in m]                  # file order = broker delivery order
+    first0 = order.index(("Alive", "0")) if ("Alive", "0") in order else 99
+    firstpump = next((i for i, (k, _) in enumerate(order) if k == "Filter_Pump"), 99)
+    expect("branch-on", first0 < firstpump, f"first Alive 0 delivered before any Filter_Pump state ({order[:4]})")
 
 m, log = load("branch-on-late")
 if m is not None:
     a = alive(m); ones = [t for t, p in a if p == "1"]
     expect("branch-on-late", a and a[0][1] == "0" and ones and ones[0] >= 25.0, f"Alive 0 until the first status at 25 s ({a})")
 
+# A first status whose checksum is 0x00 (the AllButton duplicate filter's initial value) is still applied:
+# the probes before it have already set last_checksum.
 for name in ("master-chk0", "branch-on-chk0"):
     m, log = load(name)
     if m is None: continue
     pu = pump(m); pump_on = [t for t, p in pu if p == "1"]
-    expect(name, pump_on and pump_on[0] >= 15.0, f"pump state only applied at the changed status at 15 s, first status dropped ({pu})")
+    expect(name, pump_on and STATUS_AT <= pump_on[0] < STATUS_AT + 1, f"0x00-checksum first status applied at once ({pu})")
     if name == "branch-on-chk0":
         a = alive(m); ones = [t for t, p in a if p == "1"]
-        expect(name, ones and ones[0] >= 15.0, f"Alive stays 0 until then ({a})")
+        expect(name, ones and STATUS_AT <= ones[0] < STATUS_AT + 1, f"Alive 1 with it ({a})")
 
 m, log = load("branch-on-pda")
 if m is not None:

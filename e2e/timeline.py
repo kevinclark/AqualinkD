@@ -7,7 +7,7 @@ ev = []
 for line in open(d / "mqtt.txt"):
     ts, topic, payload = line.split(maxsplit=2)
     ev.append((float(ts) - t0, f"mqtt {topic} = {payload.strip()}"))
-for line in open(d / "panel.txt"):
+for line in list(open(d / "panel.txt")) + list(open(d / "broker.txt")):
     ts, rest = line.split(maxsplit=1)
     ev.append((float(ts) - t0, rest.strip()))
 print(f"== {d.name}")

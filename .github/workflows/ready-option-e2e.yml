@@ -9,7 +9,7 @@ permissions:
   contents: read
 env:
   MASTER_SHA: 102411894d1d72023e7b9014d1b61f63fefaf79b
-  BRANCH_SHA: 481b71c08a8ae42065d32ef05ca6b45bd9ce3afe
+  BRANCH_SHA: c7a98b5fe25a7d8adb6db16a9d4bf34804bb4377
 jobs:
   e2e:
     runs-on: ubuntu-24.04
@@ -48,7 +48,7 @@ jobs:
           sudo -E $R branch-on-late  $B $BW 32 "$ON" --status-at 25
           sudo -E $R master-chk0     $M $MW 22 ""    --leds "00 10 00 00 d2" --status2-at 15 --leds2 "00 10 00 00 00"
           sudo -E $R branch-on-chk0  $B $BW 22 "$ON" --leds "00 10 00 00 d2" --status2-at 15 --leds2 "00 10 00 00 00"
-          sudo -E $R branch-on-pda   $B $BW 12 "panel_type = PDA-8\ndevice_id=0x60\n$ON" --dest 0x60 --no-status
+          sudo -E $R branch-on-pda   $B $BW 12 "panel_type = PD-8 Combo\ndevice_id=0x60\n$ON" --dest 0x60 --no-status
           sudo -E RESTART_BROKER_AT=14 $R branch-on-reconnect $B $BW 26 "$ON" --status2-at 18 --leds2 "00 00 00 00 00"
       - name: Check
         run: python3 -I e2e/check.py out

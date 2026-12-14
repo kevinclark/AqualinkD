@@ -17,7 +17,7 @@ def load(name):
         t = float(ts) - t0
         if -0.05 <= t < t_end:                         # skip the seeded retained values and the last will
             msgs.append((t, topic.split("/")[-1], payload.strip()))
-    status = [float(l.split()[0]) - t0 for l in open(d / "panel.txt") if "now sending" in l]
+    status = [float(l.split()[0]) - t0 for l in open(d / "panel.txt") if "now sending status" in l]
     received = []                                      # what the broker got from AqualinkD, in order
     if (d / "mosq.log").exists():
         for line in open(d / "mosq.log", errors="replace"):

@@ -351,6 +351,7 @@ void _processMessage(char *message, struct aqualinkdata *aqdata, bool reset)
 
     //if ( _aqconfig_.rs_panel_size >= 16) {
     //if ( (int)PANEL_SIZE >= 16) { // NSF No idea why this fails on RS-4, but it does.  Come back and find out why
+#ifndef NO_RS16_ALLB_UPDATE // TEST BUILD: without the RS16 message update nothing ever sets MSG_RS1xBUTTON, so this forced B5-B8 off every rotation
     if ( PANEL_SIZE() >= 16 ) {
       //printf("Panel size %d What the fuck am I doing here\n",PANEL_SIZE());
       if ((msg_loop & MSG_RS13BUTTON) != MSG_RS13BUTTON)
@@ -362,6 +363,7 @@ void _processMessage(char *message, struct aqualinkdata *aqdata, bool reset)
       if ((msg_loop & MSG_RS16BUTTON) != MSG_RS16BUTTON)
         SET_IF_CHANGED(aqdata->aqbuttons[16].led->state, OFF, aqdata->is_dirty);
     }
+#endif
 
     msg_loop = 0;
     return;

@@ -1363,8 +1363,8 @@ static inline unsigned char rpcLedValue(const unsigned char *leds, int led)
 /*
   TEST BUILD (kevinclark, 2026-12-20): status comes from the panel's own frame TO the
   power center (type 0x02, 5 LED bytes), not from the power center's reply. In the
-  2026-12-15 capture every frame to 0x28/0x2a is Status (3109/3110) and every reply
-  to 0x00 is an Ack (6244), so the reply never carries type 0x02.
+  2026-12-15 capture the frames to 0x28/0x2a are Status (3108/3109) plus 26 type 0x09
+  commands, and every reply to 0x00 is an Ack (6243), so the reply never carries type 0x02.
   Bank by address: 0x28 = B, 0x29 = C, 0x2a = D (capture: B at 0x28, D at 0x2a).
   Relay n of a bank is LED n+3. The button is found by the same RS Serial Adapter ID
   the adapter uses (0x14 + aux number, B1 = AUX8), so frames and adapter polls always

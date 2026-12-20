@@ -714,7 +714,7 @@ void init_parameters (struct aqconfig * parms)
   parms->log_raw_bytes = false; // bytes read and write to file
 
   // CHANGED DEFAULT IN V3.  (WAnt to DELETE this)
-  parms->device_pre_state = true;
+  parms->device_pre_state = false; // TEST BUILD: reported state must come from the panel, so a read-back can fail
 
 
   clearDebugLogMask();

@@ -1462,19 +1462,12 @@ bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_l
   }
 
   const unsigned char *leds = &packet_buffer[4];
-  int pos; // how many remote banks are present before this one
+  int pos; // bank by address, whichever banks are fitted: the panel keeps each bank on fixed serial adapter IDs
 
   switch (packet_buffer[PKT_DEST]) {
-    case 0x28:
-      pos = 0;
-    break;
-    case 0x29:
-      pos = MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B) ? 1 : 0;
-    break;
-    case 0x2a:
-      pos = (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B) ? 1 : 0) +
-            (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_2C) ? 1 : 0);
-    break;
+    case 0x28: pos = 0; break; // B, AUX8-15
+    case 0x29: pos = 1; break; // C, AUX16-23
+    case 0x2a: pos = 2; break; // D, AUX24-31
     default:
       return true;
   }
@@ -1495,7 +1488,7 @@ bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_l
 
     int led_idx = relay + 3;
     bool is_on = rpcLedIsOn(leds, led_idx);
-    aqdata->aqbuttons[idx].led->state = is_on ? ON : OFF;
+    SET_IF_CHANGED(aqdata->aqbuttons[idx].led->state, (is_on ? ON : OFF), aqdata->is_dirty);
     
     if (shouldPrintJAndyDebugPacket() && log_pos < sizeof(relay_log) - 1) {
       int n = snprintf(relay_log + log_pos, sizeof(relay_log) - log_pos, "%s%d=%s",log_pos > 0 ? " " : "",led_idx,is_on ? "ON" : "OFF");

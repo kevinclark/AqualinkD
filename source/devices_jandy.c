@@ -27,6 +27,7 @@
 #include "aq_mqtt.h"
 #include "packetLogger.h"
 #include "iaqualink.h"
+#include "serialadapter.h"
 
 #include "json_messages.h"
 /*
@@ -1462,29 +1463,19 @@ bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_l
   }
 
   const unsigned char *leds = &packet_buffer[4];
-  int pos; // bank by address, whichever banks are fitted: the panel keeps each bank on fixed serial adapter IDs
+  int bank = packet_buffer[PKT_DEST] - 0x28; // by address, whichever banks are fitted: 0=B 1=C 2=D
+  if (bank < 0 || bank > 2)
+    return true;
 
-  switch (packet_buffer[PKT_DEST]) {
-    case 0x28: pos = 0; break; // B, AUX8-15
-    case 0x29: pos = 1; break; // C, AUX16-23
-    case 0x2a: pos = 2; break; // D, AUX24-31
-    default:
-      return true;
-  }
-
-  int first_relay, first_index;
-  if (pos == 0) {            // first bank: B1-B4 already come from AllButton
-    first_relay = 5;         // B5-B8 -> index 13..16
-    first_index = 13;
-  } else {                   // later banks: all 8 relays, 17..24, 25..32
-    first_relay = 1;
-    first_index = 17 + 8 * (pos - 1);
-  }
-
-  for (int relay = first_relay; relay <= 8; relay++) {
-    int idx = first_index + (relay - first_relay);
-    if (idx >= aqdata->total_buttons)   // 4-relay boards / RS12, RS16 etc.
-      break;
+  for (int relay = (bank == 0 ? 5 : 1); relay <= 8; relay++) { // B1-B4 already come from AllButton
+    // Find the button by the serial adapter ID the panel keeps for this circuit (B1=AUX8 ... D8=AUX31=0x33),
+    // so frames and adapter polls always agree, and a panel_type without this bank matches nothing.
+    unsigned char rssd_code = RS_SA_AUX8 + (8 * bank) + (relay - 1);
+    int idx = 0;
+    while (idx < aqdata->total_buttons && aqdata->aqbuttons[idx].rssd_code != rssd_code)
+      idx++;
+    if (idx >= aqdata->total_buttons)
+      continue;
 
     int led_idx = relay + 3;
     bool is_on = rpcLedIsOn(leds, led_idx);

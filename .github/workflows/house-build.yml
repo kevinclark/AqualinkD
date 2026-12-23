@@ -1,0 +1,21 @@
+name: house-build
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        required: false
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, ubuntu-24.04]
+        what: ["sh test/aux_status_test.sh && sh test/rssa_queue_test.sh", "make"]
+    runs-on: ${{ matrix.os }}
+    container: debian:trixie
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq git gcc make libc6-dev libsystemd-dev >/dev/null
+      - uses: actions/checkout@v4
+      - run: ${{ matrix.what }}

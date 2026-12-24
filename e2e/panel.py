@@ -33,6 +33,8 @@ def main():
     ap.add_argument("--no-status", action="store_true")
     ap.add_argument("--msgs-from", type=float, default=-1)  # from then on, a changing AIR TEMP message every 1 s
     ap.add_argument("--also-probe", type=lambda s: [int(x, 0) for x in s.split(",")], default=[])
+    ap.add_argument("--toggle", action="store_true")  # the pump key (0x02) flips the pump, as on a real panel
+    ap.add_argument("--loop", type=float, default=-1)  # from then on, a loop of messages (loop start, 3 messages) every 3 s
     a = ap.parse_args()
 
     master, slave = os.openpty()
@@ -47,6 +49,7 @@ def main():
     t0 = time.time()
     next_probe = next_status = next_msg = 0.0
     msg_n = 0
+    loop_n = 0; next_loop = 0.0
     phase = None
     buf = b""
     while time.time() - t0 < a.duration:
@@ -71,6 +74,11 @@ def main():
                 print(f"{time.time():.3f} panel: now sending AIR TEMP messages every 1 s", flush=True)
             msg_n += 1
             next_msg = now + 1.0
+        if a.loop >= 0 and now >= a.loop and now >= next_loop:
+            if loop_n: os.write(master, frame(a.dest, 0x08))
+            for t in ("AIR TEMP 60`F", "12/24/26 THU", "10:15 AM"): os.write(master, frame(a.dest, CMD_MSG, b"\x00" + t.ljust(16).encode()))
+            loop_n += 1; next_loop = now + 3.0
+            print(f"{time.time():.3f} panel: loop {loop_n}", flush=True)
         r, _, _ = select.select([master], [], [], 0.02)
         if r:
             try:
@@ -79,6 +87,7 @@ def main():
                     i = buf.find(bytes([DLE, STX, 0x00, 0x01]))
                     if i < 0 or len(buf) < i + 6: break
                     if buf[i + 5]: print(f"{time.time():.3f} panel: got key 0x{buf[i+5]:02x} (ack type 0x{buf[i+4]:02x})", flush=True)
+                    if a.toggle and buf[i + 5] == 0x02: leds = bytes([leds[0], leds[1] ^ 0x10]) + leds[2:]
                     buf = buf[i + 6:]
             except BlockingIOError:
                 pass

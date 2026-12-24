@@ -5,6 +5,19 @@ on:
 permissions:
   contents: read
 jobs:
+  build:
+    strategy:
+      matrix: {os: [ubuntu-24.04, ubuntu-24.04-arm]}
+    runs-on: ${{ matrix.os }}
+    container: debian:13
+    steps:
+      - run: apt-get update -qq; apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev git ca-certificates
+      - uses: actions/checkout@v4
+        with: {repository: kevinclark/AqualinkD, ref: 163135a4b1d31f7a07e4ec0bd1f94de1dbdbccbe, path: fix}
+      - uses: actions/checkout@v4
+        with: {repository: kevinclark/AqualinkD, ref: 7a621258078a7b209fe6bed780d8e22b7d73f0d6, path: both}
+      - run: |
+          for d in fix both; do (make -C $d -j2 > $d.log 2>&1 && echo "RESULT $d build ok, $(grep -c 'warning:' $d.log) warnings" || { tail -20 $d.log; echo "RESULT $d build FAILED"; }); for t in $d/test/*.sh; do echo "RESULT $t: $(sh $t 2>&1 | tail -1)"; done; done
   startup:
     runs-on: ubuntu-24.04
     steps:
@@ -14,14 +27,12 @@ jobs:
       - uses: actions/checkout@v4
         with: {repository: kevinclark/AqualinkD, ref: 6dc983817957f9f06ad13efd04e607f184b5c15a, path: master}
       - uses: actions/checkout@v4
-        with: {repository: kevinclark/AqualinkD, ref: 6051a189ecc423dfd4c2e3926b95819fbcfd72c3, path: branch}
+        with: {repository: kevinclark/AqualinkD, ref: 163135a4b1d31f7a07e4ec0bd1f94de1dbdbccbe, path: fix}
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev mosquitto mosquitto-clients
           sudo systemctl disable --now mosquitto
-          for d in old master branch; do (make -C $d -j2 > $d.log 2>&1 || tail -20 $d.log) & done; wait
-          V='extended_device_id=0x30\nextended_device_id_programming=YES\nrssa_device_id=0x48\nvirtual_button_01_label=Spa Mode\nvirtual_button_01_onetouchID=2'; ON='mqtt_alive_after_panel_read=YES'; P="--also-probe 0x48,0x30"
+          for d in old master fix; do (make -C $d -j2 > $d.log 2>&1 || tail -20 $d.log) & done; wait
+          V='extended_device_id=0x30\nextended_device_id_programming=YES\nrssa_device_id=0x48\nvirtual_button_01_label=Spa Mode\nvirtual_button_01_onetouchID=2'; P="--also-probe 0x48,0x30 --toggle --loop 7"
           ns() { sudo -E unshare --net --pid --fork --mount-proc bash -c 'ip link set lo up; ip link add eth0 type veth peer name eth1 && ip addr add 10.9.9.2/24 dev eth0 && ip link set eth1 up && ip link set eth0 up && ip route add default via 10.9.9.1; exec "$@"' _ "$@"; }
-          for d in old master branch; do o="$V"; [ $d = branch ] && o="$V\n$ON"
-            ns $PWD/e2e/startup_case.sh $d-quiet $PWD/$d/release/aqualinkd $PWD/$d/web "$o" - $P > r-$d-1.txt 2>&1 &
-            ns $PWD/e2e/startup_case.sh $d-command $PWD/$d/release/aqualinkd $PWD/$d/web "$o" 4 $P > r-$d-2.txt 2>&1 &
-          done; wait; cat r-*.txt
+          one() { ns $PWD/e2e/startup_case.sh $1-$2 $PWD/$1/release/aqualinkd $PWD/$1/web "$V" "$3" $P > r-$2-$1.txt 2>&1 & }
+          for d in old master fix; do one $d 1quiet -; one $d 2early-on 4:Filter_Pump:1; one $d 3late-off 13:Filter_Pump:0; one $d 4early-timer 4:Filter_Pump/timer:10; done; wait; cat r-*.txt

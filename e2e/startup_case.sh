@@ -18,7 +18,7 @@ mqtt_aq_topic=aqualinkd
 $(printf '%b' "$EXTRA")
 CONF
 T0=$(date +%s.%N); "$BIN" -d -c "$D/a.conf" > "$D/log" 2>&1 & AQ=$!
-if [ "$CMDAT" != - ]; then ( sleep "$CMDAT"; mosquitto_pub -h 127.0.0.1 -t aqualinkd/Filter_Pump/set -m 1 ) & fi
+if [ "$CMDAT" != - ]; then IFS=, ; for c in $CMDAT; do ( sleep "${c%%:*}"; r=${c#*:}; mosquitto_pub -h 127.0.0.1 -t "aqualinkd/${r%%:*}/set" -m "${r##*:}" ) & done; unset IFS; fi
 sleep 18; T1=$(date +%s.%N)
 python3 -I - "$D" $T0 $T1 "$NAME" <<'P'
 import sys
@@ -30,7 +30,7 @@ for l in open(d+'/mqtt.txt'):
     if 0<=t<t1-t0: (b if t<st else a).append(f"{x[1][10:]}={x[2] if len(x)>2 else ''}")
 print(f"## {n}: first status at {st:.2f}s"); print("BEFORE:", len(b), " ; ".join(b)); print("AFTER:", len(a), " ; ".join(a))
 for l in open(d+'/panel.txt'):
-    if 'got key' in l: ts,r=l.split(maxsplit=1); print(f"KEY {float(ts)-t0:.2f}", r.strip())
+    if 'got key' in l and '0x05' not in l or 'now sending' in l or 'loop 2' in l: ts,r=l.split(maxsplit=1); print(f"PANEL {float(ts)-t0:.2f}", r.strip())
 P
-grep -E "Filter|WARN|ERR|Error|Warn" "$D/log" | head -8
+grep -E "Filter|WARN|ERR|Error|Warn" "$D/log" | grep -v "Config" | head -12
 kill $AQ

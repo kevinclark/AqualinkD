@@ -8,8 +8,8 @@ on:
 permissions:
   contents: read
 env:
-  MASTER_SHA: 0e688221c39709b2507773f3830a678bf5aab6cc
-  BRANCH_SHA: 7036cc220453e7906bacabd1cf1f5effdfacdc60
+  MASTER_SHA: 6dc983817957f9f06ad13efd04e607f184b5c15a
+  BRANCH_SHA: 6051a189ecc423dfd4c2e3926b95819fbcfd72c3
 jobs:
   e2e:
     runs-on: ubuntu-24.04

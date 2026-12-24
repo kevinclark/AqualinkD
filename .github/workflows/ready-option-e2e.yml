@@ -8,8 +8,8 @@ on:
 permissions:
   contents: read
 env:
-  MASTER_SHA: 102411894d1d72023e7b9014d1b61f63fefaf79b
-  BRANCH_SHA: ecb98cbd619bb07150587a97faebe7a09a027af3
+  MASTER_SHA: 49377ee2652d4a3ed4cb2bf5219b1847c328ad04
+  BRANCH_SHA: 15f1dc233b9c4bc1ce68c36031824c2801c16cda
 jobs:
   e2e:
     runs-on: ubuntu-24.04
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: kevinclark/AqualinkD
+          repository: aqualinkd/AqualinkD
           ref: ${{ env.MASTER_SHA }}
           path: master
       - uses: actions/checkout@v4
@@ -32,8 +32,9 @@ jobs:
           sudo systemctl stop mosquitto; sudo systemctl disable mosquitto
       - name: Build both
         run: |
-          (cd master && make -j4 > ../build-master.log 2>&1) || { tail -40 build-master.log; exit 1; }
+          (cd master && make -j4 > ../build-master.log 2>&1) & A=$!
           (cd branch && make -j4 > ../build-branch.log 2>&1) || { tail -40 build-branch.log; exit 1; }
+          wait $A || { tail -40 build-master.log; exit 1; }
           grep -c "warning:" build-master.log build-branch.log || true
           git -C master rev-parse HEAD; git -C branch rev-parse HEAD
           ls -l master/release/aqualinkd branch/release/aqualinkd
@@ -42,15 +43,18 @@ jobs:
           M=$PWD/master/release/aqualinkd; B=$PWD/branch/release/aqualinkd; MW=$PWD/master/web; BW=$PWD/branch/web
           ON='mqtt_alive_after_panel_read=YES'
           R=$PWD/e2e/run_case.sh
-          sudo -E $R master          $M $MW 15 ""
-          sudo -E $R branch-off      $B $BW 15 ""
-          sudo -E $R branch-on       $B $BW 15 "$ON"
-          sudo -E $R branch-on-late  $B $BW 32 "$ON" --status-at 25
-          sudo -E $R master-chk0     $M $MW 22 ""    --leds "00 10 00 00 d2" --status2-at 15 --leds2 "00 10 00 00 00"
-          sudo -E $R branch-on-chk0  $B $BW 22 "$ON" --leds "00 10 00 00 d2" --status2-at 15 --leds2 "00 10 00 00 00"
-          sudo -E $R branch-on-pda   $B $BW 12 "panel_type = PD-8 Combo\ndevice_id=0x60\n$ON" --dest 0x60 --no-status
-          sudo -E BROKER_START_AT=4 $R branch-on-broker-late $B $BW 15 "$ON" --msgs-from 2
-          sudo -E RESTART_BROKER_AT=14 $R branch-on-reconnect $B $BW 26 "$ON" --status2-at 18 --leds2 "00 00 00 00 00"
+          mkdir -p out
+          ns() { sudo -E unshare --net --pid --fork --mount-proc bash -c 'ip link set lo up; exec "$@"' _ "$@"; }
+          ns $R master          $M $MW 15 "" > out-master.txt 2>&1 &
+          ns $R branch-off      $B $BW 15 "" > out-branch-off.txt 2>&1 &
+          ns $R branch-on       $B $BW 15 "$ON" > out-branch-on.txt 2>&1 &
+          ns $R branch-on-late  $B $BW 32 "$ON" --status-at 25 > out-branch-on-late.txt 2>&1 &
+          ns $R master-chk0     $M $MW 22 ""    --leds "00 10 00 00 d2" --status2-at 15 --leds2 "00 10 00 00 00" > out-master-chk0.txt 2>&1 &
+          ns $R branch-on-chk0  $B $BW 22 "$ON" --leds "00 10 00 00 d2" --status2-at 15 --leds2 "00 10 00 00 00" > out-branch-on-chk0.txt 2>&1 &
+          ns $R branch-on-pda   $B $BW 12 "panel_type = PD-8 Combo\ndevice_id=0x60\n$ON" --dest 0x60 --no-status > out-branch-on-pda.txt 2>&1 &
+          BROKER_START_AT=4 ns $R branch-on-broker-late $B $BW 15 "$ON" --msgs-from 2 > out-branch-on-broker-late.txt 2>&1 &
+          RESTART_BROKER_AT=14 ns $R branch-on-reconnect $B $BW 26 "$ON" --status2-at 18 --leds2 "00 00 00 00 00" > out-branch-on-reconnect.txt 2>&1 &
+          wait; cat out-*.txt
       - name: Readable output
         if: always()
         run: sudo chmod -R a+rX out
@@ -62,3 +66,18 @@ jobs:
           name: ready-option-e2e
           path: out
           retention-days: 30
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, ubuntu-24.04]
+        what: ["sh test/mqtt_alive_test.sh", "make"]
+    runs-on: ${{ matrix.os }}
+    container: debian:trixie
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq git gcc make libc6-dev libsystemd-dev >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          repository: kevinclark/AqualinkD
+          ref: ${{ env.BRANCH_SHA }}
+      - run: ${{ matrix.what }}

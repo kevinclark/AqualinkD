@@ -8,8 +8,8 @@ on:
 permissions:
   contents: read
 env:
-  MASTER_SHA: 49377ee2652d4a3ed4cb2bf5219b1847c328ad04
-  BRANCH_SHA: 15f1dc233b9c4bc1ce68c36031824c2801c16cda
+  MASTER_SHA: 0e688221c39709b2507773f3830a678bf5aab6cc
+  BRANCH_SHA: 7036cc220453e7906bacabd1cf1f5effdfacdc60
 jobs:
   e2e:
     runs-on: ubuntu-24.04
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: aqualinkd/AqualinkD
+          repository: kevinclark/AqualinkD
           ref: ${{ env.MASTER_SHA }}
           path: master
       - uses: actions/checkout@v4

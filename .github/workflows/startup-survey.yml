@@ -13,9 +13,9 @@ jobs:
     steps:
       - run: apt-get update -qq; apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev git ca-certificates
       - uses: actions/checkout@v4
-        with: {repository: kevinclark/AqualinkD, ref: 6df73f1445192648de4631460da47bb03cd70a66, path: fix}
+        with: {repository: kevinclark/AqualinkD, ref: aab029242feb945ad7cfbde601d6b98c9f69b243, path: fix}
       - uses: actions/checkout@v4
-        with: {repository: kevinclark/AqualinkD, ref: a4ca0c2a6a7bb37ede2b9b7655fb3d1fb7ef6238, path: both}
+        with: {repository: kevinclark/AqualinkD, ref: aab029242feb945ad7cfbde601d6b98c9f69b243, path: both}
       - run: |
           for d in fix both; do (make -C $d -j2 > $d.log 2>&1 && echo "RESULT $d build ok, $(grep -c 'warning:' $d.log) warnings" || { tail -20 $d.log; echo "RESULT $d build FAILED"; }); for t in $d/test/*.sh; do echo "RESULT $t: $(sh $t 2>&1 | tail -1)"; done; done
   startup:
@@ -25,9 +25,9 @@ jobs:
       - uses: actions/checkout@v4
         with: {repository: kevinclark/AqualinkD, ref: 102411894d1d72023e7b9014d1b61f63fefaf79b, path: old}
       - uses: actions/checkout@v4
-        with: {repository: kevinclark/AqualinkD, ref: 9d29c7be68ec62a1720a390d0cc1a1f3f3786a31, path: master}
+        with: {repository: kevinclark/AqualinkD, ref: d226102a2c9336898e45f8e4c4ae0610f3b3b454, path: master}
       - uses: actions/checkout@v4
-        with: {repository: kevinclark/AqualinkD, ref: 6df73f1445192648de4631460da47bb03cd70a66, path: fix}
+        with: {repository: kevinclark/AqualinkD, ref: aab029242feb945ad7cfbde601d6b98c9f69b243, path: fix}
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev mosquitto mosquitto-clients
           sudo systemctl disable --now mosquitto

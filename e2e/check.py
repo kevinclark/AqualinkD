@@ -43,7 +43,10 @@ for name in ("master", "branch-off"):
     a = alive(c)
     expect(name, a and a[0][1] == "1" and a[0][0] < c["status"][0], f"Alive 1 at connect, before the first status at {c['status'][0]:.2f} ({r2(a)})")
     expect(name, all(p == "1" for _, p in a), f"Alive never 0 while running ({r2(a)})")
-    expect(name, c["received"][:1] == ["Filter_Pump"], f"broker log: a Filter_Pump default reaches the broker before Alive ({c['received'][:4]})")
+    # Which of the two reaches the broker first is a race (first broadcast vs the MQTT connection opening).
+    pu = pump(c); on = [t for t, p in pu if p == "1"]
+    expect(name, sorted(c["received"][:2]) == ["Alive", "Filter_Pump"] and on and on[0] >= c["status"][0],
+           f"broker log: Alive 1 and the Filter_Pump default both sent before the first status ({c['received'][:4]}, pump 1 at {on[0] if on else None})")
 
 for name, late in (("branch-on", False), ("branch-on-late", True), ("branch-on-chk0", False), ("branch-on-broker-late", False)):
     c = load(name)

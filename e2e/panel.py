@@ -32,6 +32,7 @@ def main():
     ap.add_argument("--duration", type=float, default=30)
     ap.add_argument("--no-status", action="store_true")
     ap.add_argument("--msgs-from", type=float, default=-1)  # from then on, a changing AIR TEMP message every 1 s
+    ap.add_argument("--also-probe", type=lambda s: [int(x, 0) for x in s.split(",")], default=[])
     a = ap.parse_args()
 
     master, slave = os.openpty()
@@ -47,10 +48,12 @@ def main():
     next_probe = next_status = next_msg = 0.0
     msg_n = 0
     phase = None
+    buf = b""
     while time.time() - t0 < a.duration:
         now = time.time() - t0
         if now >= next_probe:
-            os.write(master, frame(a.dest, CMD_PROBE))
+            for d in [a.dest] + a.also_probe:
+                os.write(master, frame(d, CMD_PROBE))
             next_probe = now + 0.1
         if not a.no_status and now >= a.status_at and now >= next_status:
             cur = leds2 if (a.status2_at >= 0 and now >= a.status2_at) else leds
@@ -71,7 +74,12 @@ def main():
         r, _, _ = select.select([master], [], [], 0.02)
         if r:
             try:
-                os.read(master, 4096)
+                buf += os.read(master, 4096)
+                while True:                         # AqualinkD's acks: 10 02 00 01 <type> <key>; print any key press
+                    i = buf.find(bytes([DLE, STX, 0x00, 0x01]))
+                    if i < 0 or len(buf) < i + 6: break
+                    if buf[i + 5]: print(f"{time.time():.3f} panel: got key 0x{buf[i+5]:02x} (ack type 0x{buf[i+4]:02x})", flush=True)
+                    buf = buf[i + 6:]
             except BlockingIOError:
                 pass
 

@@ -143,6 +143,7 @@ struct aqconfig
   char *sched_chk_booston_device;
   bool ftdi_low_latency;
   int frame_delay;
+  int startup_accept_secs;     // start-up: an ID sent messages but no probe for this long counts as probed; 0 = wait for the probe
   bool device_pre_state;
   bool save_debug_log_masks;
   bool save_light_programming_value;
@@ -295,6 +296,7 @@ int _numCfgParams;
 #define CFG_V_extended_device_id                "[\"0x00\", \"0x30\", \"0x31\", \"0x32\", \"0x33\", \"0x40\", \"0x41\", \"0x42\", \"0x43\"]"
 
 #define CFG_N_sync_panel_time                   "sync_panel_time"
+#define CFG_N_startup_accept_secs               "startup_accept_secs"
 
 #define CFG_N_extended_device_id_programming    "extended_device_id_programming"
 #define CFG_N_enable_iaqualink                  "enable_iaqualink"

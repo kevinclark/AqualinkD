@@ -627,6 +627,13 @@ void init_parameters (struct aqconfig * parms)
   _cfgParams[_numCfgParams].name = CFG_N_rs485_frame_delay;
   _cfgParams[_numCfgParams].default_value = (void *)&_dcfg_zero;
 
+  _numCfgParams++;
+  _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.startup_accept_secs;
+  _cfgParams[_numCfgParams].value_type = CFG_INT;
+  _cfgParams[_numCfgParams].name = CFG_N_startup_accept_secs;
+  _cfgParams[_numCfgParams].default_value = (void *)&_dcfg_zero;
+  _cfgParams[_numCfgParams].config_mask |= CFG_FORCE_RESTART;
+
 
   _numCfgParams++;
   _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.sync_panel_time;

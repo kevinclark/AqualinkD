@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """RS-32 end-to-end case: AqualinkD against a fake panel with an RS Serial Adapter slot and power centers B and D (no C).
-usage: rs32_case.py <name> <binary> <web> <single|stacked>
+usage: rs32_case.py <name> <binary> <web> <single|stacked|touch> <seed> [iaqtouch_status_secs]
+touch: single, with an AqualinkTouch at 0x30 whose page loads each stop the adapter polls for 2.2 s, and a pump that is switched
+off and on and then primes (as measured on a real RS-16 on 2026-12-24).
 single: one on or off every 3 s. stacked: on->off and off->on, 0.1-0.5 s apart. The adapter is polled every 0.25 s; the
 reply to a set (type 2) has the new state in byte 5 and 0 in byte 6, to a query (type 3) the state in byte 6, as read from a real
 RS-16 on 2026-11-15; the relay moves within 0.1 s."""
 import os, random, re, select, subprocess, sys, threading, time, tty
-name, binary, web, mode = sys.argv[1:5]
+name, binary, web, mode = sys.argv[1:5]; status_secs = sys.argv[6] if len(sys.argv) > 6 else "0"
 D = f"{os.getcwd()}/out/{name}"; os.makedirs(D, exist_ok=True)
 random.seed(int(sys.argv[5]))
 def frame(dest, cmd, data=b""):
@@ -27,20 +29,34 @@ def bank(base):                # LED n (1-based), two bits each; relay r = LED r
     for r in range(1, 9):
         if relays.get(base + r - 1): n = r + 2; v[n // 4] |= 1 << (2 * (n % 4))
     return bytes(v)
+PAGES = {0x01: 0x01, 0x18: 0x36, 0x06: 0x5b}   # key pressed -> page
+reads, pump_at, screen = [], time.time() + 1e9, 0x01
+def pump():                    # LED on?, what the status page says
+    s = time.time() - pump_at  # off at 0, on at 30, priming 45-110, running
+    if s < 0 or s >= 110: return True, "RPM: 2750"
+    return s >= 30, ("*** Priming ***" if s >= 45 else None)
+def load(page):
+    global screen
+    screen = page; ask(frame(0x30, 0x23, bytes([page, 0])))
+    if page == 0x5b:
+        reads.append(time.time()); line = pump()[1]
+        if line:
+            for n, t in enumerate(("Jandy ePUMP   1", line.center(16) if line[0] == "*" else "    " + line)): ask(frame(0x30, 0x25, bytes([n]) + t.encode() + b"\0"))
+    ask(frame(0x30, 0x28, b"\0")); time.sleep(2.1)
 def panel():
-    pending, nx = None, dict(p=0, s=0, a=0, l=0, r=0)
+    pending, nx = None, dict(p=0, s=0, a=0, l=0, r=0, t=0)
     while not stop:
         now = time.time() - t0
         if now < normal_at:
             if now >= nx['p']:
-                for d in (0x08, 0x48): ask(frame(d, 0))
+                for d in (0x08, 0x48) + ((0x30,) if mode == "touch" else ()): ask(frame(d, 0))
                 nx['p'] = now + 0.1
             time.sleep(0.01); continue
         if pending and now >= pending[0]:
             _, i, v = pending; pending = None
             if relays[i] != v: relays[i] = v; moves.append((time.time(), i, v))
         if now >= nx['s']:
-            k = ask(frame(0x08, 2, b"\x00\x10\x00\x00\x00")); nx['s'] = now + 0.5
+            k = ask(frame(0x08, 2, bytes([0, 0x10 * pump()[0], 0, 0, 0]))); nx['s'] = now + 0.5
             if k and k[1]: keys.append((time.time(), k[1]))
         if now >= nx['l']:
             ask(frame(0x08, 8))
@@ -49,6 +65,10 @@ def panel():
         if now >= nx['r']:
             for d, b in ((0x28, 0x1c), (0x2a, 0x2c)): os.write(master, frame(d, 2, bank(b))); os.write(master, frame(0, 1, b"\0\0"))
             nx['r'] = now + 0.35
+        if mode == "touch" and now >= nx['t']:
+            if not nx['t']: load(0x01)
+            k = ask(frame(0x30, 0x30)); nx['t'] = now + 0.4
+            if k and k[1] in PAGES: load(PAGES[k[1]])
         if now >= nx['a']:
             r = ask(frame(0x48, 2, b"\x00\x10\x00\x00\x00")); nx['a'] = now + 0.25
             if r and 0x15 <= r[1] <= 0x33:
@@ -66,7 +86,8 @@ labels = [f"button_{n:02d}_label={l}" for n, l in [(1, "Filter Pump"), (2, "Spa"
           + [(34, "Pool Heater"), (35, "Spa Heater"), (36, "Extra Aux")]]
 open(f"{D}/a.conf", "w").write("\n".join(["listen_address=http://127.0.0.1:8080", f"serial_port={os.ttyname(slave)}", "log_level=NOTICE",
     f"web_directory={web}", "panel_type=RS-32 Combo (Pool & Spa)", "device_id=0x08", "rssa_device_id=0x48", "read_RS485_ePump=YES",
-    "ftdi_low_latency=NO", "mqtt_address=mqtt://127.0.0.1:1883", "mqtt_aq_topic=aqualinkd", "mqtt_discovery_topic=homeassistant"] + labels) + "\n")
+    "ftdi_low_latency=NO", "mqtt_address=mqtt://127.0.0.1:1883", "mqtt_aq_topic=aqualinkd", "mqtt_discovery_topic=homeassistant"] + labels
+    + (["extended_device_id=0x30", "button_01_pumpID=0x78", "button_01_pumpIndex=1"] if mode == "touch" else []) + ([f"iaqtouch_status_secs={status_secs}"] if status_secs != "0" else [])) + "\n")
 threading.Thread(target=panel, daemon=True).start()
 aq = subprocess.Popen([binary, "-d", "-c", f"{D}/a.conf"], stdout=open(f"{D}/log", "w"), stderr=subprocess.STDOUT)
 sent = []
@@ -74,8 +95,10 @@ def put(k, v):
     sent.append((time.time(), 0x2c + k, v)); subprocess.run(["mosquitto_pub", "-h", "127.0.0.1", "-t", f"aqualinkd/Aux_D{k+1}/set", "-m", str(int(v))])
 time.sleep(35); first = len(sent)
 want = {}
-if mode == "single":
-    for c in range(24):
+if mode == "touch": time.sleep(130)   # let the pump settle
+quiet = time.time()
+if mode != "stacked":
+    for c in range(48 if mode == "touch" else 24):
         k = c % 6; v = not want.get(k, False); want[k] = v; put(k, v); time.sleep(3 + random.random())
 else:
     for c in range(15):
@@ -83,12 +106,14 @@ else:
         if relays[0x2c + k] != want[k]: print(f"  WRONG at {[.1,.2,.3,.4,.5][c%5]} s: {'on->off' if v else 'off->on'} left the relay {'on' if relays[0x2c+k] else 'off'}")
         want[k] = relays[0x2c + k]
         if random.random() < .5 and not want[k]: put(k, True); time.sleep(5); want[k] = relays[0x2c + k]
+if mode == "touch":
+    quiet_reads = sum(t >= quiet for t in reads); quiet = time.time() - quiet; pump_at = time.time(); time.sleep(270)
 time.sleep(12); alive = aq.poll() is None; stop = True; sub.terminate(); sub.wait()
 mq = [l.rstrip("\n").split(" ", 2) for l in open(f"{D}/mqtt.txt")]
 print(f"== {name}: alive={alive} commands={len(sent)} adapter sets={len(sets)} relay moves={len(moves)} AllButton keys={len(keys)}")
 disc = sorted({t.split('/')[-2].replace('aqualinkd_', '') for _, t, *p in mq if t.startswith('homeassistant/') and p and p[0]})
 print("  discovery Aux:", [d for d in disc if d.startswith('Aux')], "| total", len(disc))
-if mode == "single":
+if mode != "stacked":
     q = lambda x: (f"n={len(x)} median {sorted(x)[len(x)//2]:.2f} max {max(x):.2f} over1s {sum(y > 1 for y in x)} over3s {sum(y > 3 for y in x)}" if x else "none")
     wire, pub = [], []; miss = 0
     for n, (t, i, v) in enumerate(sent):
@@ -103,8 +128,11 @@ for i in range(0x2c, 0x32):
     for m in mq:
         if m[1] == f"aqualinkd/Aux_D{i-0x2b}" and (not q or q[-1][1] != m[2]): q.append((float(m[0]), m[2]))
     flips += sum(q[j+2][0] - q[j][0] < 2 for j in range(len(q) - 2))
-if mode == "single": print("  states published and taken back within 2 s:", flips)
+if mode != "stacked": print("  states published and taken back within 2 s:", flips)
 bad = [i for i in range(0x2c, 0x32) if [m[2] for m in mq if m[1] == f"aqualinkd/Aux_D{i-0x2b}"][-1:] != [str(int(relays[i]))]]
 print("  last MQTT state differs from relay for:", bad)
+if mode == "touch":
+    print(f"  status page reads: {quiet_reads} in {quiet:.0f} s with the pump settled; after it is switched at 0 s:", [round(t - pump_at) for t in reads if t > pump_at])
+    print("  pump MQTT:", [(round(float(m[0]) - pump_at), m[1].split("/", 1)[1], m[2]) for m in mq if m[1].startswith("aqualinkd/Filter_Pump") and len(m) > 2 and float(m[0]) > pump_at - 1 and not m[1].endswith("delay")][:24])
 os.system(f"grep -E 'Error|Warn' {D}/log | grep -v Config | sort | uniq -c | sort -rn | head -5")
 aq.kill()

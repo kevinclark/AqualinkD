@@ -31,20 +31,26 @@ def bank(base):                # LED n (1-based), two bits each; relay r = LED r
     return bytes(v)
 PAGES = {0x01: 0x01, 0x18: 0x36, 0x06: 0x5b}   # key pressed -> page
 reads, pump_at, screen = [], time.time() + 1e9, 0x01
-def pump():                    # LED on?, what the status page says
-    s = time.time() - pump_at  # off at 0, on at 30, priming 45-110, running
-    if s < 0 or s >= 110: return True, "RPM: 2750"
-    return s >= 30, ("*** Priming ***" if s >= 45 else None)
+def pump():                    # LED on?, speed it replies with (None = no reply), what the status page says
+    s = time.time() - pump_at  # off at 0, on at 30, priming until 90, dead from 150 to 190
+    if s < 0 or 90 <= s < 150 or s >= 190: return True, 2750, "RPM: 2750"
+    if s < 30: return False, 2750 if s < 1 else None, None
+    if s < 90: return True, 2500, "*** Priming ***" if s >= 41 else None
+    return True, None, "(Offline)"
+def ask_pump(cmd, value):
+    rpm = pump()[1]
+    os.write(master, frame(0x78, cmd, bytes([0]) + ((rpm or 0) * 4).to_bytes(2, "little")))
+    if rpm: os.write(master, frame(0, 0x1f, bytes([cmd]) + value(rpm)))
 def load(page):
     global screen
     screen = page; ask(frame(0x30, 0x23, bytes([page, 0])))
     if page == 0x5b:
-        reads.append(time.time()); line = pump()[1]
+        reads.append(time.time()); line = pump()[2]
         if line:
-            for n, t in enumerate(("Jandy ePUMP   1", line.center(16) if line[0] == "*" else "    " + line)): ask(frame(0x30, 0x25, bytes([n]) + t.encode() + b"\0"))
+            for n, t in enumerate(("Jandy ePUMP   1", line.center(16) if line[0] in "*(" else "    " + line)): ask(frame(0x30, 0x25, bytes([n]) + t.encode() + b"\0"))
     ask(frame(0x30, 0x28, b"\0")); time.sleep(2.1)
 def panel():
-    pending, nx = None, dict(p=0, s=0, a=0, l=0, r=0, t=0)
+    pending, nx = None, dict(p=0, s=0, a=0, l=0, r=0, t=0, e=0)
     while not stop:
         now = time.time() - t0
         if now < normal_at:
@@ -65,6 +71,9 @@ def panel():
         if now >= nx['r']:
             for d, b in ((0x28, 0x1c), (0x2a, 0x2c)): os.write(master, frame(d, 2, bank(b))); os.write(master, frame(0, 1, b"\0\0"))
             nx['r'] = now + 0.35
+        if mode == "touch" and now >= nx['e']:
+            ask_pump(0x44, lambda v: bytes([0]) + (v * 4).to_bytes(2, "little") + b"\0")
+            ask_pump(0x45, lambda v: bytes([0, 5]) + (v // 4).to_bytes(2, "little")); nx['e'] = now + 11
         if mode == "touch" and now >= nx['t']:
             if not nx['t']: load(0x01)
             k = ask(frame(0x30, 0x30)); nx['t'] = now + 0.4
@@ -133,6 +142,6 @@ bad = [i for i in range(0x2c, 0x32) if [m[2] for m in mq if m[1] == f"aqualinkd/
 print("  last MQTT state differs from relay for:", bad)
 if mode == "touch":
     print(f"  status page reads: {quiet_reads} in {quiet:.0f} s with the pump settled; after it is switched at 0 s:", [round(t - pump_at) for t in reads if t > pump_at])
-    print("  pump MQTT:", [(round(float(m[0]) - pump_at), m[1].split("/", 1)[1], m[2]) for m in mq if m[1].startswith("aqualinkd/Filter_Pump") and len(m) > 2 and float(m[0]) > pump_at - 1 and not m[1].endswith("delay")][:24])
+    print("  pump MQTT:", [(round(float(m[0]) - pump_at), m[1].split("/", 1)[1], m[2]) for m in mq if m[1] in ("aqualinkd/Filter_Pump", "aqualinkd/Filter_Pump/RPM", "aqualinkd/Filter_Pump/Status") and len(m) > 2 and float(m[0]) > pump_at - 1])
 os.system(f"grep -E 'Error|Warn' {D}/log | grep -v Config | sort | uniq -c | sort -rn | head -5")
 aq.kill()

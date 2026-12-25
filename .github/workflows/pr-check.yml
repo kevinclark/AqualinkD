@@ -10,5 +10,9 @@ jobs:
       - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev git ca-certificates
       - uses: actions/checkout@v4
         with: {ref: "${{ matrix.ref }}"}
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE" && make 2>&1 | tee /tmp/make.txt | tail -3; test -x release/aqualinkd; echo "warnings $(grep -c warning: /tmp/make.txt)"
-      - run: for t in test/*.sh; do echo "RESULT $t"; sh $t || exit 1; done
+      - shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make > /tmp/make.txt 2>&1 || { tail -20 /tmp/make.txt; exit 1; }
+          test -x release/aqualinkd; echo "RESULT built $(git rev-parse --short HEAD) on $(uname -m), warnings $(grep -c 'warning' /tmp/make.txt)"
+          for t in test/*.sh; do echo "RESULT $t"; sh $t || exit 1; done

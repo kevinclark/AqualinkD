@@ -1752,17 +1752,22 @@ bool setDeviceState(struct aqualinkdata *aqdata, int deviceIndex, bool isON, req
   }
   */
 
+  // No AllButton key, so set through the RS Serial Adapter. That is an on or an off, not a toggle, so it is always sent:
+  // the LED may not show the last request yet.
+  bool rssa_direct = (!isVBUTTON(button->special_mask) && !isPLIGHT(button->special_mask) &&
+                      button->code == 0x00 && button->rssd_code != 0x00 && isRSSA_ENABLED);
+
   // NSF, should limit this scope to buttons with imitiate status. 
-  if ((button->led->state == OFF && isON == false) ||
+  if (!rssa_direct && ((button->led->state == OFF && isON == false) ||
       (isON > 0 && (button->led->state == ON || button->led->state == FLASH ||
-                     button->led->state == ENABLE))) {
+                     button->led->state == ENABLE)))) {
     LOG(PANL_LOG, LOG_INFO, "received '%s' for '%s', already '%s', Ignoring\n", (isON == false ? "OFF" : "ON"), button->name, (isON == false ? "OFF" : "ON"));
     return false;
   }
     
   LOG(PANL_LOG, LOG_INFO, "received '%s' for '%s', turning '%s'\n", (isON == false ? "OFF" : "ON"), button->name, (isON == false ? "OFF" : "ON"));
 
-  if ( button->runtime_sec > 0) {
+  if ( button->runtime_sec > 0 && !(rssa_direct && !isON)) {
       LOG(PANL_LOG, LOG_INFO, "'%s' is has runtime %u seconds, setting timer\n", button->name, button->runtime_sec);
       start_timer(aqdata, deviceIndex, 0, button->runtime_sec);
   }
@@ -1861,8 +1866,10 @@ bool setDeviceState(struct aqualinkdata *aqdata, int deviceIndex, bool isON, req
         //set_aqualink_rssadapter_aux_state(button, isON);
       if (button->code != 0x00) // Valid allbutton
         aq_send_allb_cmd(button->code);
-      else if (button->rssd_code != 0x00 && isRSSA_ENABLED)
+      else if (rssa_direct) {
         set_aqualink_rssadapter_aux_state(button, isON);
+        set_pre_state = false; // the adapter's reply has the new state
+      }
       else if (button->rssd_code != 0x00 && !isRSSA_ENABLED)
         LOG(PANL_LOG, LOG_ERR, "No keycode for %s (RS Serial Adapter must be enabled, please set '%s' in config)",button->name, CFG_N_rssa_device_id);
       else

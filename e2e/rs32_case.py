@@ -2,11 +2,12 @@
 """RS-32 end-to-end case: AqualinkD against a fake panel with an RS Serial Adapter slot and power centers B and D (no C).
 usage: rs32_case.py <name> <binary> <web> <single|stacked>
 single: one on or off every 3 s. stacked: on->off and off->on, 0.1-0.5 s apart. The adapter is polled every 0.25 s; the
-reply to a set carries the OLD state and the relay moves just after, as captured on a real RS-16 on 2026-12-21."""
+reply to a set (type 2) has the new state in byte 5 and 0 in byte 6, to a query (type 3) the state in byte 6, as read from a real
+RS-16 on 2026-11-15; the relay moves within 0.1 s."""
 import os, random, re, select, subprocess, sys, threading, time, tty
 name, binary, web, mode = sys.argv[1:5]
 D = f"{os.getcwd()}/out/{name}"; os.makedirs(D, exist_ok=True)
-random.seed(1)
+random.seed(int(sys.argv[5]))
 def frame(dest, cmd, data=b""):
     raw = bytes([dest, cmd]) + bytes(data); raw += bytes([(0x12 + sum(raw)) & 0xFF])
     return b"\x10\x02" + raw.replace(b"\x10", b"\x10\x00") + b"\x10\x03"
@@ -55,7 +56,7 @@ def panel():
                 if st in (0x80, 0x81):
                     sets.append((time.time(), i, st == 0x81))
                     if i in relays: pending = (now + 0.1, i, st == 0x81)
-                os.write(master, frame(0x48, 0x13, bytes([2, 0, int(old), i])))
+                os.write(master, frame(0x48, 0x13, bytes([2, int(st == 0x81), 0, i] if st else [3, 0, int(old), i])))
         time.sleep(0.005)
 open(f"{D}/m.conf", "w").write("user root\nlistener 1883 127.0.0.1\nallow_anonymous true\n")
 subprocess.run(["mosquitto", "-c", f"{D}/m.conf", "-d"]); time.sleep(.5)
@@ -74,14 +75,14 @@ def put(k, v):
 time.sleep(35); first = len(sent)
 want = {}
 if mode == "single":
-    for c in range(48):
+    for c in range(24):
         k = c % 6; v = not want.get(k, False); want[k] = v; put(k, v); time.sleep(3 + random.random())
 else:
-    for c in range(30):
-        k = c % 6; v = not want.get(k, False); put(k, v); time.sleep([.1, .2, .3, .4, .5][c // 6]); put(k, not v); want[k] = not v; time.sleep(5)
-        if relays[0x2c + k] != want[k]: print(f"  WRONG at {[.1,.2,.3,.4,.5][c//6]} s: {'on->off' if v else 'off->on'} left the relay {'on' if relays[0x2c+k] else 'off'}")
+    for c in range(15):
+        k = c % 6; v = not want.get(k, False); put(k, v); time.sleep([.1, .2, .3, .4, .5][c % 5]); put(k, not v); want[k] = not v; time.sleep(5)
+        if relays[0x2c + k] != want[k]: print(f"  WRONG at {[.1,.2,.3,.4,.5][c%5]} s: {'on->off' if v else 'off->on'} left the relay {'on' if relays[0x2c+k] else 'off'}")
         want[k] = relays[0x2c + k]
-        if c >= 17 and not want[k]: put(k, True); time.sleep(5); want[k] = relays[0x2c + k]
+        if random.random() < .5 and not want[k]: put(k, True); time.sleep(5); want[k] = relays[0x2c + k]
 time.sleep(12); alive = aq.poll() is None; stop = True; sub.terminate(); sub.wait()
 mq = [l.rstrip("\n").split(" ", 2) for l in open(f"{D}/mqtt.txt")]
 print(f"== {name}: alive={alive} commands={len(sent)} adapter sets={len(sets)} relay moves={len(moves)} AllButton keys={len(keys)}")
@@ -96,6 +97,13 @@ if mode == "single":
         p = [float(m[0]) - t for m in mq if m[1] == f"aqualinkd/Aux_D{i-0x2b}" and m[2:] == [str(int(v))] and t <= float(m[0]) < end]
         miss += not w or not p; wire += w[:1]; pub += p[:1]
     print("  relay moved:", q(wire)); print("  MQTT showed it:", q(pub)); print("  commands with no relay move or no MQTT in time:", miss)
+flips = 0
+for i in range(0x2c, 0x32):
+    q = []
+    for m in mq:
+        if m[1] == f"aqualinkd/Aux_D{i-0x2b}" and (not q or q[-1][1] != m[2]): q.append((float(m[0]), m[2]))
+    flips += sum(q[j+2][0] - q[j][0] < 2 for j in range(len(q) - 2))
+if mode == "single": print("  states published and taken back within 2 s:", flips)
 bad = [i for i in range(0x2c, 0x32) if [m[2] for m in mq if m[1] == f"aqualinkd/Aux_D{i-0x2b}"][-1:] != [str(int(relays[i]))]]
 print("  last MQTT state differs from relay for:", bad)
 os.system(f"grep -E 'Error|Warn' {D}/log | grep -v Config | sort | uniq -c | sort -rn | head -5")

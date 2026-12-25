@@ -13,7 +13,7 @@ jobs:
     steps:
       - run: apt-get update -qq; apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev git ca-certificates
       - uses: actions/checkout@v4
-        with: {repository: kevinclark/AqualinkD, ref: 4fa7d82b00b9aacdab7c8c96277f2458acd6193e, path: next}
+        with: {repository: kevinclark/AqualinkD, ref: d1b24e086d5c6da43d59393aaa54d973205133cb, path: next}
       - run: |
           make -C next -j4 > next.log 2>&1 && echo "RESULT build ok, $(grep -c 'warning:' next.log) warnings" || { tail -30 next.log; echo "RESULT build FAILED"; }
           for t in next/test/*.sh; do echo "RESULT $t: $(sh $t 2>&1 | tail -1)"; done
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {repository: kevinclark/AqualinkD, ref: d226102a2c9336898e45f8e4c4ae0610f3b3b454, path: master}
       - uses: actions/checkout@v4
-        with: {repository: kevinclark/AqualinkD, ref: 4fa7d82b00b9aacdab7c8c96277f2458acd6193e, path: next}
+        with: {repository: kevinclark/AqualinkD, ref: d1b24e086d5c6da43d59393aaa54d973205133cb, path: next}
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev mosquitto mosquitto-clients
           sudo systemctl disable --now mosquitto
@@ -32,7 +32,7 @@ jobs:
           V='extended_device_id=0x30\nextended_device_id_programming=YES\nrssa_device_id=0x48\nvirtual_button_01_label=Spa Mode\nvirtual_button_01_onetouchID=2'; P="--also-probe 0x48,0x30 --toggle --loop 7"
           ns() { sudo -E unshare --net --pid --fork --mount-proc bash -c 'ip link set lo up; ip link add eth0 type veth peer name eth1 && ip addr add 10.9.9.2/24 dev eth0 && ip link set eth1 up && ip link set eth0 up && ip route add default via 10.9.9.1; exec "$@"' _ "$@"; }
           one() { ns $PWD/e2e/startup_case.sh $1-$2 $PWD/$1/release/aqualinkd $PWD/$1/web "$V" "$3" $P > r-$2-$1.txt 2>&1 & }
-          for d in master next; do for m in single stacked; do ns python3 -I $PWD/e2e/rs32_case.py rs32-$m-$d $PWD/$d/release/aqualinkd $PWD/$d/web $m > s-$m-$d.txt 2>&1 & done
+          for d in master next; do for m in single stacked; do for n in 1 2 3; do ns python3 -I $PWD/e2e/rs32_case.py rs32-$m-$d-$n $PWD/$d/release/aqualinkd $PWD/$d/web $m $n > s-$m-$d-$n.txt 2>&1 & done; done
           one $d 1quiet -; one $d 2early-on 4:Filter_Pump:1; one $d 3late-off 13:Filter_Pump:0; one $d 4early-timer 4:Filter_Pump/timer:10; one $d 5early-b6 4:Aux_B6:1; done; wait; cat s-*.txt; cat r-*.txt
       - if: always()
         run: sudo chmod -R a+rX out

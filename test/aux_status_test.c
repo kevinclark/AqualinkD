@@ -39,6 +39,11 @@ static void expect_on(const char *want, const char *what) {
   checks++;
 }
 
+static void adapter_set_reply(int aux, unsigned char state, unsigned char refused) { // refused: 0x00, or 0x0e with state 0
+  unsigned char p[] = {0x10,0x02,0x48,0x13,0x02,state,refused,RS_SA_AUX12 + aux - 12,0x00,0x10,0x03};
+  process_rssadapter_packet(p, sizeof(p), &aq);
+}
+
 static void adapter_reply(int aux, unsigned char state) {
   unsigned char p[] = {0x10,0x02,0x48,0x13,0x03,0x00,state,RS_SA_AUX12 + aux - 12,0x00,0x10,0x03};
   process_rssadapter_packet(p, sizeof(p), &aq);
@@ -68,6 +73,11 @@ static void check_panel(int size, bool combo, const char *fitted, char last_bank
       all_off(); adapter_reply(8 * (*b - 'B') + 7 + relay, 0x01); expect_on(want, what);
       aq.is_dirty = false; adapter_reply(8 * (*b - 'B') + 7 + relay, 0x00);
       aq.is_dirty = false; expect_on(NULL, what);
+
+      snprintf(what, sizeof(what), "RS-%d %s, %c%d set reply", size, combo ? "Combo" : "Only", *b, relay);
+      all_off(); adapter_set_reply(8 * (*b - 'B') + 7 + relay, 0x01, 0x00); expect_on(want, what);
+      aq.is_dirty = false; adapter_set_reply(8 * (*b - 'B') + 7 + relay, 0x00, 0x0e); aq.is_dirty = true; expect_on(want, what);
+      adapter_set_reply(8 * (*b - 'B') + 7 + relay, 0x00, 0x00); aq.is_dirty = false; expect_on(NULL, what);
     }
   }
 }
@@ -103,6 +113,23 @@ int main(void) {
   setPanel(&aq, true, 32, true, false);
   setPanel(&aq, true, 24, true, false);
   for (int relay = 1; relay <= 8; relay++) { all_off(); rpc_frame('D', relay); expect_on(NULL, "RS-32 to RS-24, D frame"); }
+
+  // An off right after an on is sent too, before the panel has answered the on. Both are read back.
+  setPanel(&aq, true, 32, true, false);
+  _aqconfig_.paneltype_mask |= RSP_RSSA;
+  _aqconfig_.device_pre_state = true;
+  all_off();
+  int d1 = 0;
+  while (strcmp(aq.aqbuttons[d1].name, "Aux_D1") != 0) d1++;
+  panel_device_request(&aq, ON_OFF, d1, 1, NET_MQTT);
+  expect_on(NULL, "Aux_D1 before the panel answers"); // a state set here would never be published
+  panel_device_request(&aq, ON_OFF, d1, 0, NET_MQTT);
+  static const unsigned char want[] = {RS_SA_ON, 0x00, RS_SA_OFF, 0x00};
+  for (int i = 0; i < 4; i++) {
+    unsigned char *cmd = get_rssa_cmd(CMD_STATUS);
+    if (cmd[2] != want[i] || cmd[3] != RS_SA_AUX24) { printf("FAIL Aux_D1 on then off, command %d: 0x%02x|0x%02x\n", i, cmd[2], cmd[3]); exit(1); }
+    checks++;
+  }
 
   printf("PASS (%d checks)\n", checks);
   return 0;

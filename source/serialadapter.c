@@ -18,6 +18,10 @@
 // Filled from the network and timer threads and the serial thread itself, drained by the serial thread.
 unsigned char _rssa_queue[RSSA_QLEN][4];
 int _rssa_q_length = 0;
+// Periodic status polls wait here and go out only when no command is waiting. A poll cycle queues up to 22 of them on
+// an RS-32; in the command queue each would hold a command queued after it by one panel status message.
+static unsigned char _rssa_poll[RSSA_QLEN][4];
+static int _rssa_poll_length = 0;
 static pthread_mutex_t _rssa_q_mutex = PTHREAD_MUTEX_INITIALIZER;
 // get_rssa_cmd pops the entry it hands out into this buffer under the lock, so the caller never reads the queue unlocked.
 static unsigned char _rssa_out[4];
@@ -106,6 +110,22 @@ bool push_rssa_cmd(unsigned char *cmd) {
   return push_rssa_cmds((unsigned char (*)[4])cmd, 1);
 }
 
+// Queue a status poll unless the same one is already waiting.
+static bool push_rssa_poll(unsigned char *cmd) {
+  pthread_mutex_lock(&_rssa_q_mutex);
+  bool queued = false;
+  for (int i = 0; i < _rssa_poll_length && !queued; i++)
+    queued = (memcmp(_rssa_poll[i], cmd, 4) == 0);
+  bool full = (!queued && _rssa_poll_length >= RSSA_QLEN);
+  if (!queued && !full)
+    memcpy(_rssa_poll[_rssa_poll_length++], cmd, 4);
+  pthread_mutex_unlock(&_rssa_q_mutex);
+
+  if (full)
+    LOG(RSSA_LOG,LOG_ERR, "Poll queue overflow, poll 0x%02hhx|0x%02hhx ignored!\n", cmd[2], cmd[3]);
+  return !full;
+}
+
 // Pop the head of a queue into _rssa_out. Caller holds the lock.
 static unsigned char *pop_rssa(unsigned char q[][4], int *length) {
   memcpy(_rssa_out, q[0], 4);
@@ -135,6 +155,9 @@ unsigned char *get_rssa_cmd(unsigned char source_message_type) {
     if (_rssa_q_length > 0) {
       cmd = pop_rssa(_rssa_queue, &_rssa_q_length);
       left = _rssa_q_length;
+    } else if (source_message_type == CMD_STATUS && _rssa_poll_length > 0) { // never a poll as a setpoint value
+      cmd = pop_rssa(_rssa_poll, &_rssa_poll_length);
+      left = _rssa_poll_length;
     }
     pthread_mutex_unlock(&_rssa_q_mutex);
 
@@ -158,12 +181,12 @@ void queue_aqualink_rssadapter_setpoint(unsigned char typeID, int val) {
   push_rssa_cmds(pair, 2);
 }
 
-// Queue "get status" commands for AUX codes first..last (inclusive)
-static void push_get_aux_status_cmds(unsigned char first, unsigned char last)
+// Queue "get status" for AUX codes first..last (inclusive), through push_rssa_cmd or push_rssa_poll
+static void push_get_aux_status(bool (*push)(unsigned char *), unsigned char first, unsigned char last)
 {
   for (unsigned char code = first; code <= last; code++) {
     unsigned char cmd[4] = {0x00, 0x01, 0x00, code};
-    push_rssa_cmd(cmd);
+    push(cmd);
   }
 }
 
@@ -297,7 +320,8 @@ void get_aqualink_rssadapter_colorlight_statuses(struct aqualinkdata *aqdata)
   for (int i=0; i < aqdata->num_lights; i++) {
     if (aqdata->lights[i].lightType != LC_PROGRAMABLE ) {
       // LC_PROGRAMABLE is aqualinkd to set, so works as normal button
-      rssadapter_device_state(aqdata->lights[i].button->rssd_code, 0x00); // 0x00 meand Get curent state
+      unsigned char getState[] = {0x00,0x01,0x00,aqdata->lights[i].button->rssd_code}; // 0x00 meand Get curent state
+      push_rssa_poll(getState);
     }
   }
 }
@@ -314,11 +338,11 @@ void get_aqualink_rssadapter_setpoints() {
     push_rssa_cmd(getPoolSP2);
 
   // RS16 & 2/14
-  if (PANEL_SIZE() >= 14) push_get_aux_status_cmds(RS_SA_AUX12, RS_SA_AUX15);
+  if (PANEL_SIZE() >= 14) push_get_aux_status(push_rssa_cmd, RS_SA_AUX12, RS_SA_AUX15);
   // RS24 & 2/22
-  if (PANEL_SIZE() >= 22) push_get_aux_status_cmds(RS_SA_AUX16, RS_SA_AUX23);
+  if (PANEL_SIZE() >= 22) push_get_aux_status(push_rssa_cmd, RS_SA_AUX16, RS_SA_AUX23);
   // RS32 & 2/30
-  if (PANEL_SIZE() >= 30) push_get_aux_status_cmds(RS_SA_AUX24, RS_SA_AUX31);
+  if (PANEL_SIZE() >= 30) push_get_aux_status(push_rssa_cmd, RS_SA_AUX24, RS_SA_AUX31);
     
 }
 
@@ -388,17 +412,17 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
     }
     else
     {
-      push_rssa_cmd(getPoolSP);
+      push_rssa_poll(getPoolSP);
 
       if (!isSINGLE_DEV_PANEL)
-        push_rssa_cmd(getSpaSP);
+        push_rssa_poll(getSpaSP);
       else
-        push_rssa_cmd(getPoolSP2);
+        push_rssa_poll(getPoolSP2);
       // No status LED's for these, so get them on a poll cycle
       
-      if (PANEL_SIZE() >= 14) push_get_aux_status_cmds(RS_SA_AUX12, RS_SA_AUX15);
-      if (PANEL_SIZE() >= 22) push_get_aux_status_cmds(RS_SA_AUX16, RS_SA_AUX23);
-      if (PANEL_SIZE() >= 30) push_get_aux_status_cmds(RS_SA_AUX24, RS_SA_AUX31);
+      if (PANEL_SIZE() >= 14) push_get_aux_status(push_rssa_poll, RS_SA_AUX12, RS_SA_AUX15);
+      if (PANEL_SIZE() >= 22) push_get_aux_status(push_rssa_poll, RS_SA_AUX16, RS_SA_AUX23);
+      if (PANEL_SIZE() >= 30) push_get_aux_status(push_rssa_poll, RS_SA_AUX24, RS_SA_AUX31);
     }
     cnt = 0;
   }

@@ -1,4 +1,4 @@
-// Host test of the RS Serial Adapter queue (serialadapter.c): commands go out in order, a setpoint pair stays back
+// Host test of the RS Serial Adapter queue (serialadapter.c): commands go out in order and ahead of polls, a setpoint pair stays back
 // to back (also with other threads pushing), overflow never splits it.
 // Run: test/rssa_queue_test.sh
 #include "../source/serialadapter.c"
@@ -16,7 +16,7 @@ static void expect(unsigned char src, unsigned char a, unsigned char b, const ch
 static _Atomic int stop = 0;
 static void *pair_pusher(void *a) { while (!stop) queue_aqualink_rssadapter_setpoint(RS_SA_POOLSP, 77); return NULL; }
 static void *set_pusher(void *a) { while (!stop) { rssadapter_device_state(0x16, RS_SA_ON); rssadapter_device_state(0x17, 0x00); } return NULL; }
-static void reset(void) { _rssa_q_length = 0; }
+static void reset(void) { _rssa_q_length = 0; _rssa_poll_length = 0; }
 
 int main(void) {
   // Commands go out in the order queued, one per status message, and the next comes only after the last is gone.
@@ -33,6 +33,21 @@ int main(void) {
   rssadapter_device_state(0x17, RS_SA_OFF);                      // arrives between the halves
   expect(0x07, 0x00, 0x16, "value next");
   expect(CMD_STATUS, RS_SA_OFF, 0x17, "command after the pair");
+
+  // A command queued behind an RS-32 poll cycle goes out first, then its read-back, then the polls in order.
+  reset();
+  push_rssa_poll(getPoolSP); push_rssa_poll(getSpaSP);
+  push_get_aux_status(push_rssa_poll, RS_SA_AUX12, RS_SA_AUX31);
+  assert(_rssa_poll_length == 22);
+  push_get_aux_status(push_rssa_poll, RS_SA_AUX12, RS_SA_AUX31);  // the next cycle adds nothing already waiting
+  assert(_rssa_poll_length == 22);
+  rssadapter_device_state(RS_SA_AUX24, RS_SA_ON); rssadapter_device_state(RS_SA_AUX24, 0x00);
+  expect(CMD_STATUS, RS_SA_ON, RS_SA_AUX24, "command before polls");
+  expect(CMD_STATUS, 0x00, RS_SA_AUX24, "its read-back");
+  expect(0x07, 0x00, 0x00, "no poll in answer to a 0x07");
+  expect(CMD_STATUS, RS_SA_POOLSP, 0x05, "then the polls");
+  expect(CMD_STATUS, RS_SA_SPASP, 0x05, "in order");
+  expect(CMD_STATUS, 0x00, RS_SA_AUX12, "one at a time");
 
   // Overflow: a pair that doesn't fit is refused whole, never half-queued.
   reset();

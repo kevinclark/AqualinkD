@@ -70,7 +70,7 @@ def panel():
             k = ask(frame(0x30, 0x30)); nx['t'] = now + 0.4
             if k and k[1] in PAGES: load(PAGES[k[1]])
         if now >= nx['a']:
-            r = ask(frame(0x48, 2, b"\x00\x10\x00\x00\x00")); nx['a'] = now + 0.25
+            r = ask(frame(0x48, 2, bytes([0, 0x10 * pump()[0], 0, 0, 0]))); nx['a'] = now + 0.25
             if r and 0x15 <= r[1] <= 0x33:
                 st, i = r; old = relays.get(i, False)
                 if st in (0x80, 0x81):

@@ -1,0 +1,14 @@
+name: pr-check
+on: {push: {branches: [test/pr-check]}}
+permissions: {contents: read}
+jobs:
+  build:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, ubuntu-24.04-arm], ref: [72e1cf81e5049b55c6b3d5a94179442195686536, 622755f22371fef3b204e143c8d25fac66370cb6]}}
+    runs-on: ${{ matrix.os }}
+    container: debian:trixie
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev git ca-certificates
+      - uses: actions/checkout@v4
+        with: {ref: "${{ matrix.ref }}"}
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE" && make 2>&1 | tee /tmp/make.txt | tail -3; test -x release/aqualinkd; echo "warnings $(grep -c warning: /tmp/make.txt)"
+      - run: for t in test/*.sh; do echo "RESULT $t"; sh $t || exit 1; done

@@ -3,7 +3,7 @@ on: {push: {branches: [test/pr-check]}}
 permissions: {contents: read}
 jobs:
   build:
-    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, ubuntu-24.04-arm], ref: [928a017105471894a20a9caf7c8265b717af03af, eb3815b0876d2b1b8454b3c67d62e475fe014d14]}}
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, ubuntu-24.04-arm], ref: [9b4d241124a5de41756819c8b5ab83f0343eaf8a, ad1d26c923d247b2a19a5f866f969e77bca189e4]}}
     runs-on: ${{ matrix.os }}
     container: debian:trixie
     steps:

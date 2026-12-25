@@ -13,7 +13,7 @@ jobs:
     steps:
       - run: apt-get update -qq; apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev git ca-certificates
       - uses: actions/checkout@v4
-        with: {repository: kevinclark/AqualinkD, ref: d72c7643b6321c9d22b3bc0ef881862338547b6c, path: next}
+        with: {repository: kevinclark/AqualinkD, ref: 9de0dc2fa22400afac7d3be15fc1c85464912180, path: next}
       - run: |
           make -C next -j4 > next.log 2>&1 && echo "RESULT build ok, $(grep -c 'warning:' next.log) warnings" || { tail -30 next.log; echo "RESULT build FAILED"; }
           for t in next/test/*.sh; do echo "RESULT $t: $(sh $t 2>&1 | tail -1)"; done
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {repository: kevinclark/AqualinkD, ref: d226102a2c9336898e45f8e4c4ae0610f3b3b454, path: master}
       - uses: actions/checkout@v4
-        with: {repository: kevinclark/AqualinkD, ref: d72c7643b6321c9d22b3bc0ef881862338547b6c, path: next}
+        with: {repository: kevinclark/AqualinkD, ref: 9de0dc2fa22400afac7d3be15fc1c85464912180, path: next}
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev mosquitto mosquitto-clients
           sudo systemctl disable --now mosquitto

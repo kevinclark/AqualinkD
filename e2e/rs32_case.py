@@ -35,6 +35,7 @@ def pump():                    # LED on?, speed it replies with (None = no reply
     s = time.time() - pump_at  # off at 0, on at 30, priming until 90, dead from 150 to 190
     if s < 0 or 90 <= s < 150 or s >= 190: return True, 2750, "RPM: 2750"
     if s < 30: return False, 2750 if s < 1 else None, None
+    if s < 31.2: return True, None, None   # like the real one, it needs a second to wake up; the panel asks every 0.35 s
     if s < 90: return True, 2500, "*** Priming ***" if s >= 41 else None
     return True, None, "(Offline)"
 def ask_pump(cmd, value):
@@ -73,7 +74,7 @@ def panel():
             nx['r'] = now + 0.35
         if mode == "touch" and now >= nx['e']:
             ask_pump(0x44, lambda v: bytes([0]) + (v * 4).to_bytes(2, "little") + b"\0")
-            ask_pump(0x45, lambda v: bytes([0, 5]) + (v // 4).to_bytes(2, "little")); nx['e'] = now + 11
+            ask_pump(0x45, lambda v: bytes([0, 5]) + (v // 4).to_bytes(2, "little")); nx['e'] = now + (0.35 if 28 < now - pump_at < 31.2 else 11)
         if mode == "touch" and now >= nx['t']:
             if not nx['t']: load(0x01)
             k = ask(frame(0x30, 0x30)); nx['t'] = now + 0.4

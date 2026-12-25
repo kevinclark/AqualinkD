@@ -73,7 +73,7 @@ def panel():
         if now >= nx['r']:
             for d, b in ((0x28, 0x1c), (0x2a, 0x2c)): os.write(master, frame(d, 2, bank(b))); os.write(master, frame(0, 1, b"\0\0"))
             nx['r'] = now + 0.35
-        if has_pump and now >= nx['e']:
+        if has_pump and pump()[0] and now >= nx['e']:   # the real panel doesn't ask a pump that's off (2026-12-24)
             ask_pump(0x44, lambda v: bytes([0]) + (v * 4).to_bytes(2, "little") + b"\0")
             ask_pump(0x45, lambda v: bytes([0, 5]) + (v // 4).to_bytes(2, "little")); nx['e'] = now + (0.35 if 28 < now - pump_at < 31.2 else 11)
         if mode == "touch" and now >= nx['t']:

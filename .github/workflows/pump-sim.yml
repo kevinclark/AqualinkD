@@ -3,16 +3,17 @@ on: {push: {branches: [test/pump-sim]}}
 permissions: {contents: read}
 jobs:
   build:
-    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, ubuntu-24.04-arm]}}
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, ubuntu-24.04-arm], ref: [03e683ba17487e7b912af953356a49e748b39f95, ad1d26c923d247b2a19a5f866f969e77bca189e4]}}
     runs-on: ${{ matrix.os }}
     container: debian:trixie
     steps:
       - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev git ca-certificates
       - uses: actions/checkout@v4
-        with: {ref: 765587a45ce3962194f21ca845f2a24b192f8e0f}
+        with: {ref: "${{ matrix.ref }}"}
       - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           make > /tmp/make.txt 2>&1 || { tail -20 /tmp/make.txt; exit 1; }
-          echo "RESULT built on $(uname -m), warnings $(grep -c warning /tmp/make.txt)"
+          echo "RESULT built $(git rev-parse --short HEAD || true) on $(uname -m), warnings $(grep -c warning /tmp/make.txt)"
           for t in test/*.sh; do sh $t > /tmp/t.txt 2>&1 || { cat /tmp/t.txt; exit 1; }; echo "RESULT $t: $(tail -1 /tmp/t.txt)"; done
   sim:
     runs-on: ubuntu-24.04
@@ -21,14 +22,19 @@ jobs:
       - uses: actions/checkout@v4
         with: {ref: d226102a2c9336898e45f8e4c4ae0610f3b3b454, path: master}
       - uses: actions/checkout@v4
-        with: {ref: 765587a45ce3962194f21ca845f2a24b192f8e0f, path: pr}
+        with: {ref: 03e683ba17487e7b912af953356a49e748b39f95, path: pr}
+      - uses: actions/checkout@v4
+        with: {ref: ad1d26c923d247b2a19a5f866f969e77bca189e4, path: secs}
+      - uses: actions/checkout@v4
+        with: {ref: e653b15823e2dc9fa81ac7b56dda300828ccc8a7, path: both}
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev mosquitto mosquitto-clients
           sudo systemctl disable --now mosquitto
-          for d in master pr; do (make -C $d -j2 > $d.log 2>&1 || tail -20 $d.log) & done; wait
+          for d in master pr secs both; do (make -C $d -j2 > $d.log 2>&1 || tail -20 $d.log) & done; wait
           export NOCMD=1
           ns() { sudo -E unshare --net --pid --fork --mount-proc bash -c 'ip link set lo up; ip link add eth0 type veth peer name eth1 && ip addr add 10.9.9.2/24 dev eth0 && ip link set eth1 up && ip link set eth0 up && ip route add default via 10.9.9.1; exec "$@"' _ "$@"; }
-          for d in master pr; do for m in basic touch; do for n in 1 2; do ns python3 -I $PWD/e2e/rs32_case.py $m-$d-$n $PWD/$d/release/aqualinkd $PWD/$d/web $m $n > s-$m-$d-$n.txt 2>&1 & done; done; done; wait; cat s-*.txt
+          run() { ns python3 -I $PWD/e2e/rs32_case.py $2-$1-$3 $PWD/$1/release/aqualinkd $PWD/$1/web $2 1 $3 > s-$2-$1-$3.txt 2>&1 & }
+          for d in master pr; do run $d basic 0; run $d touch 0; done; run secs touch 300; run both touch 300; wait; cat s-*.txt
       - if: always()
         run: sudo chmod -R a+rX out
       - uses: actions/upload-artifact@v4

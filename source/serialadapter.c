@@ -540,9 +540,13 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
         int auxnum = (packet[7] - RS_SA_AUX12) + 12;   // 12..31
         int btn    = buttonIndexFromRSSDcode(aqdata, packet[7]);
 
+        // A set reply (0x02) has the new state in byte 5, and 0x00 in byte 6 if the panel took it. A query reply (0x03)
+        // has the state in byte 6.
+        unsigned char state = (packet[4] == 0x02 && packet[6] == 0x00) ? packet[5] : packet[6];
+
         if (btn >= 0) {
-          LOG(RSSA_LOG, LOG_INFO, "AUX%d %d - %s = mapped to button '%s'\n", auxnum, packet[6], TEMP_decodeAuxStatus(packet[6]), aqdata->aqbuttons[btn].name);
-          rtn |= setLEDstate(aqdata->aqbuttons[btn].led, packet[6], aqdata);
+          LOG(RSSA_LOG, LOG_INFO, "AUX%d %d - %s = mapped to button '%s'\n", auxnum, state, TEMP_decodeAuxStatus(state), aqdata->aqbuttons[btn].name);
+          rtn |= setLEDstate(aqdata->aqbuttons[btn].led, state, aqdata);
         }
       }      
     }

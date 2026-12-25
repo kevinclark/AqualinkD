@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """RS-32 end-to-end case: AqualinkD against a fake panel with an RS Serial Adapter slot and power centers B and D (no C).
-usage: rs32_case.py <name> <binary> <web> <single|stacked|touch> <seed> [iaqtouch_status_secs]
+usage: rs32_case.py <name> <binary> <web> <single|stacked|touch|basic> <seed> [iaqtouch_status_secs]
+basic: only the AllButton ID and the same pump, no light commands. NOCMD=1 skips them in touch too.
 touch: single, with an AqualinkTouch at 0x30 whose page loads each stop the adapter polls for 2.2 s, and a pump that is switched
 off and on and then primes (as measured on a real RS-16 on 2026-12-24).
 single: one on or off every 3 s. stacked: on->off and off->on, 0.1-0.5 s apart. The adapter is polled every 0.25 s; the
@@ -9,7 +10,7 @@ RS-16 on 2026-11-15; the relay moves within 0.1 s."""
 import os, random, re, select, subprocess, sys, threading, time, tty
 name, binary, web, mode = sys.argv[1:5]; status_secs = sys.argv[6] if len(sys.argv) > 6 else "0"
 D = f"{os.getcwd()}/out/{name}"; os.makedirs(D, exist_ok=True)
-random.seed(int(sys.argv[5]))
+random.seed(int(sys.argv[5])); has_pump = mode in ("touch", "basic"); nocmd = mode == "basic" or bool(os.environ.get("NOCMD"))
 def frame(dest, cmd, data=b""):
     raw = bytes([dest, cmd]) + bytes(data); raw += bytes([(0x12 + sum(raw)) & 0xFF])
     return b"\x10\x02" + raw.replace(b"\x10", b"\x10\x00") + b"\x10\x03"
@@ -72,7 +73,7 @@ def panel():
         if now >= nx['r']:
             for d, b in ((0x28, 0x1c), (0x2a, 0x2c)): os.write(master, frame(d, 2, bank(b))); os.write(master, frame(0, 1, b"\0\0"))
             nx['r'] = now + 0.35
-        if mode == "touch" and now >= nx['e']:
+        if has_pump and pump()[0] and now >= nx['e']:   # the real panel doesn't ask a pump that's off (2026-12-24)
             ask_pump(0x44, lambda v: bytes([0]) + (v * 4).to_bytes(2, "little") + b"\0")
             ask_pump(0x45, lambda v: bytes([0, 5]) + (v // 4).to_bytes(2, "little")); nx['e'] = now + (0.35 if 28 < now - pump_at < 31.2 else 11)
         if mode == "touch" and now >= nx['t']:
@@ -95,9 +96,9 @@ labels = [f"button_{n:02d}_label={l}" for n, l in [(1, "Filter Pump"), (2, "Spa"
           + [(n, "NONE") for n in range(18, 26)] + [(26 + k, f"Light {k+1}") for k in range(6)] + [(32, "NONE"), (33, "NONE")]
           + [(34, "Pool Heater"), (35, "Spa Heater"), (36, "Extra Aux")]]
 open(f"{D}/a.conf", "w").write("\n".join(["listen_address=http://127.0.0.1:8080", f"serial_port={os.ttyname(slave)}", "log_level=NOTICE",
-    f"web_directory={web}", "panel_type=RS-32 Combo (Pool & Spa)", "device_id=0x08", "rssa_device_id=0x48", "read_RS485_ePump=YES",
+    f"web_directory={web}", "panel_type=RS-32 Combo (Pool & Spa)", "device_id=0x08", *([] if mode == "basic" else ["rssa_device_id=0x48"]), "read_RS485_ePump=YES",
     "ftdi_low_latency=NO", "mqtt_address=mqtt://127.0.0.1:1883", "mqtt_aq_topic=aqualinkd", "mqtt_discovery_topic=homeassistant"] + labels
-    + (["extended_device_id=0x30", "button_01_pumpID=0x78", "button_01_pumpIndex=1"] if mode == "touch" else []) + ([f"iaqtouch_status_secs={status_secs}"] if status_secs != "0" else [])) + "\n")
+    + (["extended_device_id=0x30"] if mode == "touch" else []) + (["button_01_pumpID=0x78", "button_01_pumpIndex=1"] if has_pump else []) + ([f"iaqtouch_status_secs={status_secs}"] if status_secs != "0" else [])) + "\n")
 threading.Thread(target=panel, daemon=True).start()
 aq = subprocess.Popen([binary, "-d", "-c", f"{D}/a.conf"], stdout=open(f"{D}/log", "w"), stderr=subprocess.STDOUT)
 sent = []
@@ -105,10 +106,10 @@ def put(k, v):
     sent.append((time.time(), 0x2c + k, v)); subprocess.run(["mosquitto_pub", "-h", "127.0.0.1", "-t", f"aqualinkd/Aux_D{k+1}/set", "-m", str(int(v))])
 time.sleep(35); first = len(sent)
 want = {}
-if mode == "touch": time.sleep(130)   # let the pump settle
+if has_pump: time.sleep(30 if nocmd else 130)   # let the pump settle
 quiet = time.time()
 if mode != "stacked":
-    for c in range(48 if mode == "touch" else 24):
+    for c in range(0 if nocmd else 48 if mode == "touch" else 24):
         k = c % 6; v = not want.get(k, False); want[k] = v; put(k, v); time.sleep(3 + random.random())
 else:
     for c in range(15):
@@ -116,7 +117,7 @@ else:
         if relays[0x2c + k] != want[k]: print(f"  WRONG at {[.1,.2,.3,.4,.5][c%5]} s: {'on->off' if v else 'off->on'} left the relay {'on' if relays[0x2c+k] else 'off'}")
         want[k] = relays[0x2c + k]
         if random.random() < .5 and not want[k]: put(k, True); time.sleep(5); want[k] = relays[0x2c + k]
-if mode == "touch":
+if has_pump:
     quiet_reads = sum(t >= quiet for t in reads); quiet = time.time() - quiet; pump_at = time.time(); time.sleep(270)
 time.sleep(12); alive = aq.poll() is None; stop = True; sub.terminate(); sub.wait()
 mq = [l.rstrip("\n").split(" ", 2) for l in open(f"{D}/mqtt.txt")]
@@ -141,8 +142,10 @@ for i in range(0x2c, 0x32):
 if mode != "stacked": print("  states published and taken back within 2 s:", flips)
 bad = [i for i in range(0x2c, 0x32) if [m[2] for m in mq if m[1] == f"aqualinkd/Aux_D{i-0x2b}"][-1:] != [str(int(relays[i]))]]
 print("  last MQTT state differs from relay for:", bad)
-if mode == "touch":
+if has_pump:
     print(f"  status page reads: {quiet_reads} in {quiet:.0f} s with the pump settled; after it is switched at 0 s:", [round(t - pump_at) for t in reads if t > pump_at])
     print("  pump MQTT:", [(round(float(m[0]) - pump_at), m[1].split("/", 1)[1], m[2]) for m in mq if m[1] in ("aqualinkd/Filter_Pump", "aqualinkd/Filter_Pump/RPM", "aqualinkd/Filter_Pump/Status") and len(m) > 2 and float(m[0]) > pump_at - 1])
+    print("  pump before:", [(round(float(m[0]) - pump_at), m[1].split("/", 1)[1], m[2]) for m in mq if m[1] in ("aqualinkd/Filter_Pump/RPM", "aqualinkd/Filter_Pump/Status") and len(m) > 2 and float(m[0]) <= pump_at - 1])
+    print("  mask:", sorted({l.strip()[-90:] for l in open(f"{D}/log", errors="replace") if "extended" in l.lower() or "Serial Adapter" in l})[:6])
 os.system(f"grep -E 'Error|Warn' {D}/log | grep -v Config | sort | uniq -c | sort -rn | head -5")
 aq.kill()

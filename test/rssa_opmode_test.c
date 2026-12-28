@@ -19,10 +19,10 @@ static void mode_reply(unsigned char mode) {
 static bool mode_asked(void) {
   unsigned char p[] = {0x10,0x02,0x48,0x13,RS_SA_AIRTMP,0x00,0x3c,0x00,0x00,0x10,0x03}; // any other reply
   bool asked = false;
-  _rssa_q_length = 0;
+  _rssa_q_length = _rssa_poll_length = 0;
   for (int i = 0; i < 200; i++) {
     process_rssadapter_packet(p, sizeof(p), &aq);
-    while (_rssa_q_length > 0) {
+    while (_rssa_q_length > 0 || _rssa_poll_length > 0) {
       asked |= memcmp(get_rssa_cmd(CMD_STATUS), getOpMode, 4) == 0;
       remove_rssa_cmd();
     }

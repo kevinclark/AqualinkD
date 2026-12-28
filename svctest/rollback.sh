@@ -13,6 +13,7 @@ log "rollback: start ($1)"
 systemctl stop svctest-watch 2>/dev/null
 if [ "$(md5of $BIN)" != $OLD ]; then systemctl stop aqualinkd; sleep 4; put $D/aqualinkd-old || log "rollback: FILE NOT BACK"; fi
 systemctl start aqualinkd; ready_wait 240 && r=yes || r=no
+[ "$(md5of $BIN)" = $OLD ] && { systemctl disable -q svctest-boot 2>/dev/null; rm -f /etc/systemd/system/svctest-boot.service; }
 log "rollback: ready=$r bin=$(md5of $BIN | cut -c1-8)"
 [ "$1" = backstop ] || systemctl stop svctest-backstop.timer 2>/dev/null
 [ "$1" = deadline ] || systemctl stop svctest-deadline.timer 2>/dev/null

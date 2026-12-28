@@ -20,7 +20,8 @@ def logs():
     print("Config mqtt_passwd=SECRET", flush=True)
     while True:
         time.sleep(3)
-        if 512 in mask: print("RS Serial: Read  Jandy   packet To 0x48 of type RSSA DevStatus | HEX: 0x10|", flush=True)
+        if 512 in mask: [print(f"RS Serial: {l} | HEX: 0x10|", flush=True) for l in ("Read  Jandy   packet To 0x48 of type RSSA", "Write Jandy   packet To 0x00 of type Ack", "Read  Jandy   packet To 0x0a of type Status") if KIND != "norecord"]
+        if 64 in mask and KIND != "norecord": print("RS SAdptr: Pull from message queue, length 1 0x00|0x01|0x0d|0x05", flush=True)
         if 64 in mask and KIND == "new": print("RS SAdptr: Operating Mode is " + rd().upper(), flush=True)
 threading.Thread(target=logs, daemon=True).start()
 class T(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True; allow_reuse_address = True

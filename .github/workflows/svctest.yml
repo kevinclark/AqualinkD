@@ -5,7 +5,7 @@ jobs:
   t:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy: {fail-fast: false, matrix: {case: [happy, deadline, noanswer, dead, backstop, refuse]}}
+    strategy: {fail-fast: false, matrix: {case: [happy, deadline, noanswer, dead, backstop, refuse, norecord, crash, reboot]}}
     steps:
       - uses: actions/checkout@v4
       - run: sudo bash svctest/run.sh ${{ matrix.case }}

@@ -4,7 +4,7 @@
 . /home/pi/svctest/lib.sh
 trap '[ -z "$rec" ] || save "$S" $rec; raw_off; exit 1' TERM INT HUP   # stopped half way: keep what there is
 AUTO_HOLD=${AUTO_HOLD:-360}; rec=; n=0; seen=; last=; auto=$(date +%s); mode=auto
-say(){ echo "$(date '+%T') mode=$mode recording=${rec:-no} seen=[$seen ]" > $OUT/live.tmp; mv $OUT/live.tmp $OUT/live.txt; }
+say(){ echo "$(date '+%T') mode=$mode recording=${rec:-no} seen=[$seen ] ${cnt:-}" > $OUT/live.tmp; mv $OUT/live.tmp $OUT/live.txt; }
 log "watch: waiting for service mode"
 while :; do
   case "$(status)" in "Service Mode") mode=service;; "Timeout Mode") mode=timeout;; Ready) mode=auto;; esac   # anything else says nothing about it
@@ -22,5 +22,10 @@ while :; do
       log "watch: only$seen so far, still waiting"
     fi
   fi
+  # every 10 s while recording: what is in the file so far
+  if [ -n "$rec" ] && [ $(( $(date +%s) - ${saved:-0} )) -ge 10 ]; then save "$S" $rec; saved=$(date +%s)
+    cnt="packets=$(grep -c 'packet To' $OUT/$rec) asked=$(asked $OUT/$rec) $(grep -o 'Operating Mode is [A-Z]*' $OUT/$rec | sort | uniq -c | awk '{print $5"="$1}' | tr '\n' ' ')"; fi
+  if systemctl is-active -q aqualinkd; then up=$(date +%s); elif [ $(( $(date +%s) - ${up:-0} )) -ge 60 ]; then
+    log "watch: aqualinkd has been down for 60 s"; [ -z "$rec" ] || save "$S" $rec; exec systemd-run -q --unit svctest-finish $D/rollback.sh crashed; fi
   say; sleep 2
 done

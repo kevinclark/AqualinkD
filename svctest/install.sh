@@ -15,6 +15,8 @@ C=$(md5of $CONF); mkdir -p $OUT; devs > $D/devices-before.json
 python3 -I -c 'import json,sys; i={x["id"] for x in json.load(open(sys.argv[1]))["devices"]}; sys.exit(not {"Filter_Pump","Freeze_Protect","Aux_D6","Aux_V6"}<=i)' $D/devices-before.json || die "device list"
 rm -f $D/kept $D/done; systemctl reset-failed svctest-backstop svctest-backstop.timer 2>/dev/null
 systemd-run -q --unit svctest-backstop --on-active=15min --timer-property=AccuracySec=1s $D/rollback.sh backstop && systemctl is-active -q svctest-backstop.timer || die "backstop"
+# the timers above are gone after a reboot of the Pi: this one is not, and goes back at the next boot
+printf '[Unit]\nAfter=aqualinkd.service network-online.target\n[Service]\nType=oneshot\nExecStart=%s/rollback.sh boot\n[Install]\nWantedBy=multi-user.target\n' $D > /etc/systemd/system/svctest-boot.service && systemctl daemon-reload && systemctl enable -q svctest-boot || die "boot unit"
 bad(){ trap '' TERM INT HUP; log "FAILED: $*, going back"; $D/rollback.sh failed; exit 1; }
 trap 'bad signal' TERM INT HUP
 log "start; on now: $(python3 -I -c 'import json,sys; print(*[x["id"] for x in json.load(open(sys.argv[1]))["devices"] if x["state"]=="on"])' $D/devices-before.json)"
@@ -39,6 +41,8 @@ for k in 1 2 3 4 5; do d=$(cmp_states 2>/dev/null); [ "$d" = same ] && break; lo
 for k in $(seq 12); do save "$B" baseline.txt; n=$(grep -c 'Operating Mode is AUTO' $OUT/baseline.txt); [ "$n" -ge 2 ] && break; sleep 10; done
 raw_off; save "$B" baseline.txt
 log "in auto the adapter answered AUTO $n times, any other mode $(grep -c 'Operating Mode is [ST]' $OUT/baseline.txt) times, $(grep -c 'packet To' $OUT/baseline.txt) packets recorded"
-[ "$n" -ge 2 ] || bad "the adapter doesn't answer the mode question in auto"
+q=$(asked $OUT/baseline.txt); log "asked $q times"
+[ "$q" -ge 1 ] && grep -q 'Write.*packet To 0x00' $OUT/baseline.txt && grep -qi "packet To $SA " $OUT/baseline.txt && grep -qi "packet To $AB " $OUT/baseline.txt || bad "the RECORDING doesn't work, this says nothing about the panel"
+[ "$n" -ge 2 ] || bad "asked $q times, the adapter didn't answer AUTO twice"
 [ "$(systemctl is-active aqualinkd)" = active ] && [ "$(md5of $BIN)" = $NEW ] && [ "$(md5of $CONF)" = $C ] || bad "read-back"
 log "IN PLACE, states as before; run keep.sh to stay"

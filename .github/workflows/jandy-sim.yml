@@ -1,0 +1,41 @@
+name: jandy-sim
+on: {push: {branches: [test/jandy-sim]}}
+permissions: {contents: read}
+jobs:
+  sim:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {n: rs-dev10, k: rs, ref: a0ef3c3ef582a5f45718e063a838a9930421c79e}
+          - {n: rs-fix, k: rs, ref: ebf8a8447da6a95626bfd4a72198d0d17618a870}
+          - {n: rs-house, k: rs, ref: 85cd3221f133c470728e541028de450c53ddaa01}
+          - {n: pda-dev10, k: pda, ref: a0ef3c3ef582a5f45718e063a838a9930421c79e}
+          - {n: pda-fix, k: pda, ref: ebf8a8447da6a95626bfd4a72198d0d17618a870}
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 40
+    env: {WINEARCH: win32, WINEPREFIX: /root/.wine-aqualink, WINEDEBUG: -all, WINEDLLOVERRIDES: "mscoree,mshtml=", DEBIAN_FRONTEND: noninteractive}
+    steps:
+      - run: |
+          dpkg --add-architecture i386; apt-get update -qq
+          apt-get install -y -qq wine wine32:i386 wine64 xvfb xauth gcc-mingw-w64-i686 build-essential libsystemd-dev git curl ca-certificates python3 iproute2 mosquitto mosquitto-clients > /tmp/apt.txt 2>&1 || { tail -20 /tmp/apt.txt; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: "${{ matrix.ref }}", path: aq}
+      - uses: actions/checkout@v4
+        with: {repository: ballle98/aqualinkd-validator, ref: 9eb2df2417904a54ba758677644083455be1efbb, path: val}
+      - run: |
+          make -C aq -j4 > /tmp/make.txt 2>&1 || { tail -20 /tmp/make.txt; exit 1; }
+          make -C val/contrib/power-center-helper
+      # Jandy's own download, only on this machine: never uploaded, cached or committed
+      - run: |
+          curl -fsSL --retry 5 --retry-all-errors 'https://cdn.fluidrausa.com/-/media/zodiac/global/downloads/simulators/aqualink_rs_simulator.exe?rev=fa797e40b7fc4259a78c4b7de78d9233%3Fforce%3D1' -o /tmp/sim.exe
+          sha256sum /tmp/sim.exe
+          Xvfb :9 -screen 0 1280x1024x24 -nolisten tcp > /dev/null 2>&1 &
+          sleep 2; export DISPLAY=:9; wineboot -u; timeout 300 wine /tmp/sim.exe /s; wineserver -w
+          ls "$WINEPREFIX/drive_c/Program Files/Alwin32" | wc -l
+          python3 -I e2e/jandy_case.py ${{ matrix.n }} $PWD/aq/release/aqualinkd $PWD/aq/web ${{ matrix.k }} $PWD/val/contrib/power-center-helper/build/pwrcntr-control.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "${{ matrix.n }}", path: out, retention-days: 30}

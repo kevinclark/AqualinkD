@@ -44,10 +44,17 @@ open(f"{D}/a.conf", "w").write("\n".join(["listen_address=http://127.0.0.1:8080"
     "mqtt_address=mqtt://127.0.0.1:1883", "mqtt_aq_topic=aqualinkd"]) + "\n")
 threading.Thread(target=panel, daemon=True).start()
 aq = subprocess.Popen([binary, "-d", "-c", f"{D}/a.conf"], stdout=open(f"{D}/log", "w"), stderr=subprocess.STDOUT)
-time.sleep(END); alive = aq.poll() is None; stop = True; sub.terminate(); sub.wait(); aq.kill()
+time.sleep(20)
+for m in ('{"uri":"addlogmask","value":64}', '{"uri":"addlogmask/0x48 0x08","value":512}'): subprocess.run([sys.executable, "-I", "e2e/ws.py", m])
+time.sleep(END - 24); alive = aq.poll() is None; stop = True; sub.terminate(); sub.wait(); aq.kill()
 sm = [(float(a[0]) - t0, a[2]) for a in (l.rstrip("\n").split(" ", 2) for l in open(f"{D}/mqtt.txt")) if "service_mode" in a[1].lower() and len(a) > 2]
 print(f"== {name}: alive={alive}, operating mode queries {len(queries)}")
 for i, (t, m) in enumerate(SCHED):
     e = SCHED[i+1][0] if i + 1 < len(SCHED) else END; seg = [(round(x - t, 1), v) for x, v in sm if t <= x < e]; last = [v for x, v in sm if x < e][-1:]
     print(f"  panel {['AUTO','SERVICE','TIMEOUT'][m]:8} {t:3}-{e:3}s: ends as {last}, queries {sum(t <= q[0] < e for q in queries)}, changes {len(seg)}: {seg[:14]}")
 os.system(f"grep -E 'Operating Mode|Service Mode|Timeout Mode' {D}/log | sed 's/^.*RS/RS/' | sort | uniq -c; grep -E 'Error' {D}/log | sort | uniq -c | sort -rn | head -4")
+
+L = open(f"{D}/log", errors="replace").read()
+for p in (r"Pull from message queue.*0x0d\|0x05", r"Write.*packet To 0x00 ", r"Read.*packet To 0x48 ", r"Read.*packet To 0x08 ", r"Read.*packet To 0x00 ", r"packet To 0x(?!48|08|00)", r"Operating Mode is \w+"):
+    h = re.findall(".*" + p + ".*", L); print(f"  REC {len(h):5} {p}  e.g. {h[0][:170] if h else None}")
+i = L.find("0x0d|0x05"); print("  REC around the first question:"); [print("  REC  ", x[:170]) for x in L[i-150:i+900].splitlines()]

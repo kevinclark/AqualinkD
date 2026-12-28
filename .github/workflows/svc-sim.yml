@@ -1,19 +1,7 @@
-name: svc-sim
-on: {push: {branches: [test/svc-sim]}}
+name: svc-rec
+on: {push: {branches: [test/svc-rec]}}
 permissions: {contents: read}
 jobs:
-  build:
-    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, ubuntu-24.04-arm]}}
-    runs-on: ${{ matrix.os }}
-    container: debian:trixie
-    steps:
-      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev git ca-certificates
-      - uses: actions/checkout@v4
-        with: {ref: "85cd3221f133c470728e541028de450c53ddaa01"}
-      - run: |
-          make > /tmp/make.txt 2>&1 || { tail -20 /tmp/make.txt; exit 1; }
-          echo "RESULT built on $(uname -m), warnings $(grep -c warning /tmp/make.txt)"
-          for t in test/*.sh; do sh $t > /tmp/t.txt 2>&1 || { cat /tmp/t.txt; exit 1; }; echo "RESULT $t: $(tail -1 /tmp/t.txt)"; done
   sim:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

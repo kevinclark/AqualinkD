@@ -9,7 +9,7 @@ jobs:
     steps:
       - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev git ca-certificates
       - uses: actions/checkout@v4
-        with: {ref: "e06a19147be4ac82cae9ff64b08f9312dbacc358"}
+        with: {ref: "85cd3221f133c470728e541028de450c53ddaa01"}
       - run: |
           make > /tmp/make.txt 2>&1 || { tail -20 /tmp/make.txt; exit 1; }
           echo "RESULT built on $(uname -m), warnings $(grep -c warning /tmp/make.txt)"
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {ref: 905b65f902738782861d6110346d29c0a93391af, path: dev9}
       - uses: actions/checkout@v4
-        with: {ref: e06a19147be4ac82cae9ff64b08f9312dbacc358, path: fix}
+        with: {ref: 85cd3221f133c470728e541028de450c53ddaa01, path: fix}
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev mosquitto mosquitto-clients
           sudo systemctl disable --now mosquitto

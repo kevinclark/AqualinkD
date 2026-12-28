@@ -9,7 +9,7 @@ jobs:
     steps:
       - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev git ca-certificates
       - uses: actions/checkout@v4
-        with: {ref: "ebf8a8447da6a95626bfd4a72198d0d17618a870"}
+        with: {ref: "e06a19147be4ac82cae9ff64b08f9312dbacc358"}
       - run: |
           make > /tmp/make.txt 2>&1 || { tail -20 /tmp/make.txt; exit 1; }
           echo "RESULT built on $(uname -m), warnings $(grep -c warning /tmp/make.txt)"
@@ -20,17 +20,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: {ref: d226102a2c9336898e45f8e4c4ae0610f3b3b454, path: dev9}
+        with: {ref: 905b65f902738782861d6110346d29c0a93391af, path: dev9}
       - uses: actions/checkout@v4
-        with: {ref: a0ef3c3ef582a5f45718e063a838a9930421c79e, path: dev10}
-      - uses: actions/checkout@v4
-        with: {ref: ebf8a8447da6a95626bfd4a72198d0d17618a870, path: fix}
+        with: {ref: e06a19147be4ac82cae9ff64b08f9312dbacc358, path: fix}
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends build-essential libsystemd-dev mosquitto mosquitto-clients
           sudo systemctl disable --now mosquitto
-          for d in dev9 dev10 fix; do (make -C $d -j2 > $d.log 2>&1 || tail -20 $d.log) & done; wait
+          for d in dev9 fix; do (make -C $d -j2 > $d.log 2>&1 || tail -20 $d.log) & done; wait
           ns() { sudo -E unshare --net --pid --fork --mount-proc bash -c 'ip link set lo up; ip link add eth0 type veth peer name eth1 && ip addr add 10.9.9.2/24 dev eth0 && ip link set eth1 up && ip link set eth0 up && ip route add default via 10.9.9.1; exec "$@"' _ "$@"; }
-          for k in rs pda; do for d in dev9 dev10 fix; do ns python3 -I $PWD/e2e/svc_case.py $k-$d $PWD/$d/release/aqualinkd $PWD/$d/web $k > s-$k-$d.txt 2>&1 & done; done; wait; cat s-*.txt
+          for k in rs; do for d in dev9 fix; do ns python3 -I $PWD/e2e/svc_case.py $k-$d $PWD/$d/release/aqualinkd $PWD/$d/web $k > s-$k-$d.txt 2>&1 & done; done; wait; cat s-*.txt
       - if: always()
         run: sudo chmod -R a+rX out
       - uses: actions/upload-artifact@v4

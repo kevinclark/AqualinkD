@@ -7,8 +7,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {n: rs-master, k: rs, ref: 4a4e18381b0a87805fbe9996a62378eacc8bc315}
-          - {n: pda-master, k: pda, ref: 4a4e18381b0a87805fbe9996a62378eacc8bc315}
+          - {n: rs-fix, k: rs, ref: 3b82d05ab97f7734285bd1c62f6081f913deafe4}
+          - {n: pda-fix, k: pda, ref: 3b82d05ab97f7734285bd1c62f6081f913deafe4}
     runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 40
@@ -19,10 +19,11 @@ jobs:
           apt-get install -y -qq wine wine32:i386 wine64 xvfb xauth gcc-mingw-w64-i686 build-essential libsystemd-dev git curl ca-certificates python3 iproute2 mosquitto mosquitto-clients > /tmp/apt.txt 2>&1 || { tail -20 /tmp/apt.txt; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: {repository: aqualinkd/AqualinkD, ref: "${{ matrix.ref }}", path: aq}
+        with: {repository: kevinclark/AqualinkD, ref: "${{ matrix.ref }}", path: aq}
       - uses: actions/checkout@v4
         with: {repository: ballle98/aqualinkd-validator, ref: 9eb2df2417904a54ba758677644083455be1efbb, path: val}
       - run: |
+          (cd aq; for t in test/*.sh; do sh $t > /tmp/t.txt 2>&1; echo "RESULT test $t exit $? $(tail -1 /tmp/t.txt)"; done)
           make -C aq -j4 > /tmp/make.txt 2>&1 || { tail -20 /tmp/make.txt; exit 1; }
           make -C val/contrib/power-center-helper
       # Jandy's own download, only on this machine: never uploaded, cached or committed

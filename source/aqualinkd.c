@@ -720,6 +720,26 @@ int startup(char *self, char *cfgFile)
 #define MAX_BUSY_ACK  (50 + MAX_BLOCK_ACK)
 */
 
+// TEST: every message to the RS Serial Adapter and our reply, except an unchanged status answered with nothing to ask
+static void rssa_record(const unsigned char *in, const unsigned char *out)
+{
+  static FILE *f = NULL;
+  static unsigned char last[5];
+  static unsigned long quiet = 0;
+  struct timespec t;
+  bool idle = (in[PKT_CMD] == CMD_STATUS && out[2] == 0x00 && out[3] == 0x00 && memcmp(last, &in[4], 5) == 0);
+  if (in[PKT_CMD] == CMD_STATUS) memcpy(last, &in[4], 5);
+  if (idle) { quiet++; return; }
+  if (f == NULL && (f = fopen("/run/cos-rssa.txt", "a")) == NULL) return;
+  clock_gettime(CLOCK_REALTIME, &t);
+  fprintf(f, "%ld.%03ld q%lu <", (long)t.tv_sec, t.tv_nsec / 1000000, quiet);
+  int n = (in[PKT_CMD] == CMD_PROBE) ? 4 : (in[PKT_CMD] == CMD_STATUS) ? 9 : (in[PKT_CMD] == 0x13) ? 8 : 5;
+  for (int i = 3; i < n; i++) fprintf(f, " %02x", in[i]);
+  fprintf(f, " > %02x %02x\n", out[2], out[3]);
+  fflush(f);
+  quiet = 0;
+}
+
 /* Point of this is to sent ack as quickly as possible, all checks should be done prior to calling this.*/
 void caculate_ack_packet(int rs_fd, unsigned char *packet_buffer, emulation_type source) 
 {
@@ -736,7 +756,9 @@ void caculate_ack_packet(int rs_fd, unsigned char *packet_buffer, emulation_type
     }
     break;
     case RSSADAPTER:
-      send_jandy_command(rs_fd, get_rssa_cmd(packet_buffer[PKT_CMD]), 4);
+      cmd = get_rssa_cmd(packet_buffer[PKT_CMD]);
+      send_jandy_command(rs_fd, cmd, 4);
+      rssa_record(packet_buffer, cmd);
       remove_rssa_cmd();
     /*
       if (packet_buffer[PKT_CMD] == CMD_PROBE)

@@ -27,7 +27,7 @@ static pthread_mutex_t _rssa_q_mutex = PTHREAD_MUTEX_INITIALIZER;
 static unsigned char _rssa_out[4];
 //int _rssa_position = 0;
 
-unsigned char probe_reply[] = {0x00,0x01,0x00,0x05};
+unsigned char probe_reply[] = {0x00,0x01,0x00,0x00};
 unsigned char rssa_null[]   = {0x00,0x01,0x00,0x00};
 
 unsigned char getUnits[] = {0x00,0x01,RS_SA_UNITS,0x05};
@@ -327,8 +327,12 @@ void get_aqualink_rssadapter_colorlight_statuses(struct aqualinkdata *aqdata)
 }
 #endif
 
+// TEST: ask for changes of state (#COSMSGS=1), exactly as upstream aeb1b74 does
+static unsigned char setContinuousMode[2][4] = {{0x00,0x01,0x0f,0x35},{0x00,0x01,0x01,0x00}};
+
 void get_aqualink_rssadapter_setpoints() {
   //push_rssa_cmd(getModel);
+  push_rssa_cmds(setContinuousMode,2);
   push_rssa_cmd(getUnits);
   push_rssa_cmd(getPoolSP);
   

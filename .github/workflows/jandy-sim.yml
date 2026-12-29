@@ -7,11 +7,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {n: rs-dev10, k: rs, ref: a0ef3c3ef582a5f45718e063a838a9930421c79e}
-          - {n: rs-fix, k: rs, ref: ebf8a8447da6a95626bfd4a72198d0d17618a870}
-          - {n: rs-house, k: rs, ref: 85cd3221f133c470728e541028de450c53ddaa01}
-          - {n: pda-dev10, k: pda, ref: a0ef3c3ef582a5f45718e063a838a9930421c79e}
-          - {n: pda-fix, k: pda, ref: ebf8a8447da6a95626bfd4a72198d0d17618a870}
+          - {n: rs-master, k: rs, ref: 4a4e18381b0a87805fbe9996a62378eacc8bc315}
+          - {n: pda-master, k: pda, ref: 4a4e18381b0a87805fbe9996a62378eacc8bc315}
     runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 40
@@ -22,7 +19,7 @@ jobs:
           apt-get install -y -qq wine wine32:i386 wine64 xvfb xauth gcc-mingw-w64-i686 build-essential libsystemd-dev git curl ca-certificates python3 iproute2 mosquitto mosquitto-clients > /tmp/apt.txt 2>&1 || { tail -20 /tmp/apt.txt; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: {ref: "${{ matrix.ref }}", path: aq}
+        with: {repository: aqualinkd/AqualinkD, ref: "${{ matrix.ref }}", path: aq}
       - uses: actions/checkout@v4
         with: {repository: ballle98/aqualinkd-validator, ref: 9eb2df2417904a54ba758677644083455be1efbb, path: val}
       - run: |

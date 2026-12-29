@@ -55,8 +55,8 @@ marks = []; polls = []
 def poll():
     while True: polls.append((time.time() - t0, status())); time.sleep(1)
 threading.Thread(target=poll, daemon=True).start()
-marks.append((time.time() - t0, "auto (start)")); time.sleep(90)
-for m, s in (("service", 180), ("timeout", 180), ("auto", 150)):
+marks.append((time.time() - t0, "auto (start)")); time.sleep(60)
+for m, s in (("service", 80), ("timeout", 80), ("auto", 80), ("timeout", 80), ("auto", 80)):
     marks.append((time.time() - t0, m)); say(wine(helper, "mode", m)); time.sleep(s)
 end = time.time() - t0; alive = aq.poll() is None; aq.terminate()
 sm = [(float(a[0]) - t0, a[1].split("/", 1)[1], a[2]) for a in (l.rstrip("\n").split(" ", 2) for l in open(f"{D}/mqtt.txt")) if "service_mode" in a[1].lower() and len(a) > 2]

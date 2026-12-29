@@ -7,8 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {n: rs-fix, k: rs, ref: 3b82d05ab97f7734285bd1c62f6081f913deafe4}
-          - {n: pda-fix, k: pda, ref: 3b82d05ab97f7734285bd1c62f6081f913deafe4}
+          - {n: rs-house6, k: rs, ref: 29f46fc64c03fcb4eba344bf46291161e56e6576}
     runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 40

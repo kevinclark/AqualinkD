@@ -15,7 +15,7 @@ static aqled pump_led = {.state = ON};
 static aqkey pump_button = {.led = &pump_led};
 static unsigned char key;       // waiting to go out with the next ack
 static bool programming = false;
-static int reads = 0, stuck = 0;
+static int reads = 0, stuck = 0, walks = 0;
 static int lose_devices = 0;    // the panel ignores this many devices page requests
 static int lose_requests = 0;   // the panel ignores this many status page requests
 
@@ -49,6 +49,9 @@ static void poll(void) {
     load(IAQ_PAGE_STATUS);
     aq.pumps[0].rpm = rpm0;
     aq.pumps[1].rpm = rpm1;
+  } else if (pressed == KEY_IAQTCH_NEXT_PAGE) {
+    walks += (_currentPage == IAQ_PAGE_DEVICES2);
+    load(_currentPage == IAQ_PAGE_DEVICES ? IAQ_PAGE_DEVICES2 : IAQ_PAGE_DEVICES3);
   } else if (pressed == KEY_IAQTCH_HOME) {
     load(IAQ_PAGE_HOME);
   } else if (pressed == KEY_IAQTCH_HOMEP_KEY08 && lose_devices > 0) {
@@ -75,6 +78,13 @@ int main(void) {
   _aqconfig_.iaqtouch_status_secs = 300;
   reads_in(60);
   expect("reads in an hour at one speed", reads_in(3600), 11, 12);
+
+  // Device pages 2 and 3 are read on the way to a status page that's due anyway (#580 with this).
+  _devicePageButtons[0][16].type = _devicePageButtons[1][16].type = 0x03;
+  walks = 0;
+  expect("reads in an hour with three device pages", reads_in(3600), 11, 12);
+  expect("walks through device pages 2 and 3 in that hour", walks, 11, 12);
+  _devicePageButtons[0][16].type = _devicePageButtons[1][16].type = 0x00;
 
   aq.pumps[0].rpm = 1750;
   expect("reads in the 10 s after the speed changes", reads_in(10), 1, 1);

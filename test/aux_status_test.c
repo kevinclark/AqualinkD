@@ -27,6 +27,7 @@ static void all_off(void) {
 }
 
 // Only the button called want is on; NULL = no button is.
+extern int _rssa_q_length;
 static void expect_on(const char *want, const char *what) {
   bool found = false;
   for (int i = 0; i < aq.total_buttons; i++) {
@@ -119,6 +120,7 @@ int main(void) {
   _aqconfig_.paneltype_mask |= RSP_RSSA;
   _aqconfig_.device_pre_state = true;
   all_off();
+  _rssa_q_length = 0; // the replies above queued status polls
   int d1 = 0;
   while (strcmp(aq.aqbuttons[d1].name, "Aux_D1") != 0) d1++;
   panel_device_request(&aq, ON_OFF, d1, 1, NET_MQTT);

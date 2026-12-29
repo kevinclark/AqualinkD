@@ -327,12 +327,12 @@ void get_aqualink_rssadapter_colorlight_statuses(struct aqualinkdata *aqdata)
 }
 #endif
 
-// TEST: ask for changes of state (#COSMSGS=1), as upstream aeb1b74 does, but with the value bytes as in the 2024 trace below
-static unsigned char setContinuousMode[2][4] = {{0x00,0x01,0x0f,0x35},{0x00,0x01,0x00,0x01}};
+// TEST: ask for changes of state (#COSMSGS=1), exactly as upstream aeb1b74 does
+static unsigned char __attribute__((unused)) setContinuousMode[2][4] = {{0x00,0x01,0x0f,0x35},{0x00,0x01,0x01,0x00}};
 
 void get_aqualink_rssadapter_setpoints() {
   //push_rssa_cmd(getModel);
-  push_rssa_cmds(setContinuousMode,2);
+  // CONTROL: the request is not sent
   push_rssa_cmd(getUnits);
   push_rssa_cmd(getPoolSP);
   

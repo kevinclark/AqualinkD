@@ -7,7 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {n: rs-house6, k: rs, ref: 29f46fc64c03fcb4eba344bf46291161e56e6576}
+          - {n: rs-house6, k: rs, ref: 399d1230cad2ac40694b50c1999183c88661e73f}
     runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 40

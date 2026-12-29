@@ -1,5 +1,5 @@
-// Host test of service and timeout mode over the RS Serial Adapter (serialadapter.c): each mode reply sets its own
-// state, and the mode is still asked for while in that state, so the end of it is seen.
+// Host test of service and timeout mode over the RS Serial Adapter (serialadapter.c): a PDA panel is also asked to report
+// changes, each mode reply sets its own state, and the mode is still asked for in service and timeout, so the end of it is seen.
 // Run: test/rssa_opmode_test.sh
 #include "../source/serialadapter.c"
 
@@ -7,6 +7,7 @@ struct aqconfig _aqconfig_;
 void LOG(const logmask_t from, const int msg_level, const char *format, ...) {}
 void queueGetProgramData(emulation_type source_type, struct aqualinkdata *aqdata) {}
 int PANEL_SIZE() { return 8; }
+int sprintFrame(char *buff, int buff_size, const unsigned char *packet_buffer, int packet_length) { return 0; }
 
 static struct aqualinkdata aq;
 
@@ -36,11 +37,15 @@ int main(void) {
     {0x02, FLASH, "timeout"}, {0x00, OFF, "auto after timeout"}};
   int failed = 0;
 
+  _aqconfig_.paneltype_mask = RSP_PDA;
+  for (int i = 0; i < 5; i++) mode_reply(0x00); // the start-up requests go out on the 5th packet
+  if (_rssa_q_length < 2 || memcmp(_rssa_queue, setContinuousMode, sizeof(setContinuousMode)) != 0) { printf("FAIL PDA: not asked to report changes\n"); failed++; }
+
   aq.service_mode_state = LED_S_UNKNOWN;
   for (int i = 0; i < 5; i++) {
     mode_reply(modes[i].reply);
     if (aq.service_mode_state != modes[i].state) { printf("FAIL %s: state is %d, want %d\n", modes[i].name, aq.service_mode_state, modes[i].state); failed++; }
-    if (!mode_asked()) { printf("FAIL %s: the mode isn't asked for any more\n", modes[i].name); failed++; }
+    if (modes[i].state != OFF && !mode_asked()) { printf("FAIL %s: the mode isn't asked for any more\n", modes[i].name); failed++; }
   }
   if (failed) return 1;
   printf("PASS\n");

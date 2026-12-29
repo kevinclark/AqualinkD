@@ -377,7 +377,10 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
       // The below inturn calls get_aqualink_rssadapter_setpoints()
       // But do it here as it's the first init, cnt=0 will only happen once
       //push_rssa_cmd(getModel);
-      queueGetProgramData(RSSADAPTER, aqdata);
+      if (isPDA_PANEL)
+        get_aqualink_rssadapter_setpoints(); // The programmer refuses it on PDA, and it only fills the queue
+      else
+        queueGetProgramData(RSSADAPTER, aqdata);
     }
     else
     {

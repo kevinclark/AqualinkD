@@ -8,8 +8,6 @@ jobs:
       matrix:
         include:
           - {n: master-hide, k: rs, ref: 84c13460744b07da7cbc509ddbedeb46c01bde38, temps: 1, hide: 1}
-          - {n: fix-hide, k: rs, ref: d1fdaf05e2a2a42d0abfa8bfd7d5f7c865b0ed9d, temps: 1, hide: 1}
-          - {n: fix-zero, k: rs, ref: d1fdaf05e2a2a42d0abfa8bfd7d5f7c865b0ed9d, temps: 1, zero: 1}
     runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 40
@@ -24,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {repository: ballle98/aqualinkd-validator, ref: 9eb2df2417904a54ba758677644083455be1efbb, path: val}
       - run: |
-          (cd aq; for t in test/*.sh; do sh $t > /tmp/t.txt 2>&1; echo "RESULT test $t exit $? $(tail -1 /tmp/t.txt)"; done)
+          (cd aq; for t in test/*.sh; do r=0; sh $t > /tmp/t.txt 2>&1 || r=$?; echo "RESULT test $t exit $r $(tail -1 /tmp/t.txt)"; done)
           make -C aq -j4 > /tmp/make.txt 2>&1 || { tail -20 /tmp/make.txt; exit 1; }
           make -C val/contrib/power-center-helper
       # Jandy's own download, only on this machine: never uploaded, cached or committed

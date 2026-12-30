@@ -7,14 +7,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {n: modes8, k: rs, ref: b1dab7d5921ea66e5a30b9b4ea043e0cab9bb6f5}
-          - {n: temps7, k: rs, ref: 399d1230cad2ac40694b50c1999183c88661e73f, temps: 1}
-          - {n: temps8, k: rs, ref: b1dab7d5921ea66e5a30b9b4ea043e0cab9bb6f5, temps: 1}
-          - {n: temps8zero, k: rs, ref: b1dab7d5921ea66e5a30b9b4ea043e0cab9bb6f5, temps: 1, zero: 1}
+          - {n: master-hide, k: rs, ref: 84c13460744b07da7cbc509ddbedeb46c01bde38, temps: 1, hide: 1}
+          - {n: fix-hide, k: rs, ref: 1f0a2ff99bdeb474299844e57f9c7b50e937f38e, temps: 1, hide: 1}
+          - {n: fix-zero, k: rs, ref: 1f0a2ff99bdeb474299844e57f9c7b50e937f38e, temps: 1, zero: 1}
     runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 40
-    env: {WINEARCH: win32, WINEPREFIX: /root/.wine-aqualink, WINEDEBUG: -all, WINEDLLOVERRIDES: "mscoree,mshtml=", DEBIAN_FRONTEND: noninteractive, TEMPS: "${{ matrix.temps }}", ZERO: "${{ matrix.zero }}"}
+    env: {WINEARCH: win32, WINEPREFIX: /root/.wine-aqualink, WINEDEBUG: -all, WINEDLLOVERRIDES: "mscoree,mshtml=", DEBIAN_FRONTEND: noninteractive, TEMPS: "${{ matrix.temps }}", ZERO: "${{ matrix.zero }}", HIDE: "${{ matrix.hide }}"}
     steps:
       - run: |
           dpkg --add-architecture i386; apt-get update -qq

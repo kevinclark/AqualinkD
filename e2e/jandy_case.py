@@ -40,7 +40,7 @@ if on(): wine(helper, "power", "toggle"); time.sleep(2); say("power off, silent:
 open(f"{D}/m.conf", "w").write("user root\nlistener 1883 127.0.0.1\nallow_anonymous true\n"); subprocess.run(["mosquitto", "-c", f"{D}/m.conf", "-d"]); time.sleep(.5)
 subprocess.Popen(["mosquitto_sub", "-h", "127.0.0.1", "-v", "-F", "%U %t %p", "-t", "aqualinkd/#"], stdout=open(f"{D}/mqtt.txt", "w"))
 open(f"{D}/a.conf", "w").write("\n".join(["listen_address=http://127.0.0.1:8080", f"serial_port={os.ttyname(asl)}", "log_level=INFO", f"web_directory={web}",
-    "panel_type=" + ("RS-16 Combo" if kind == "rs" else "PD-16 Combo"), f"device_id=0x{main_id:02x}", "rssa_device_id=0x48", "ftdi_low_latency=NO", "sync_panel_time=no",
+    "panel_type=" + ("RS-16 Combo" if kind == "rs" else "PD-16 Combo"), f"device_id=0x{main_id:02x}", "rssa_device_id=0x48", *(["report_zero_spa_temp=yes"] if os.environ.get("ZERO") else []), "ftdi_low_latency=NO", "sync_panel_time=no",
     "mqtt_address=mqtt://127.0.0.1:1883", "mqtt_aq_topic=aqualinkd"]) + "\n")
 aq = subprocess.Popen([binary, "-d", "-c", f"{D}/a.conf"], stdout=open(f"{D}/log", "w"), stderr=subprocess.STDOUT); time.sleep(2)
 say(wine(helper, "power", "toggle")); say("power on:", on())
@@ -50,6 +50,30 @@ def status():
 end = time.time() + 180
 while time.time() < end and status() != "Ready": time.sleep(2)
 say("AqualinkD status", status(), f"after {time.time()-t0:.0f}s"); time.sleep(60)
+# --- temperatures: what the panel tells the adapter, and what AqualinkD publishes, with the pump and spa off and on
+if os.environ.get("TEMPS"):
+    def put(k, v): subprocess.run(["mosquitto_pub", "-h", "127.0.0.1", "-t", f"aqualinkd/{k}/set", "-m", v])
+    marks = [(0.0, "start-up", None, None), (time.time() - t0, "all off", None, None)]; time.sleep(60)
+    for n, k, v in (("pump on", "Filter_Pump", "1"), ("spa on", "Spa", "1"), ("spa off", "Spa", "0"), ("pump off", "Filter_Pump", "0")):
+        marks.append((time.time() - t0, n, k, v)); put(k, v); time.sleep(70)
+    end = time.time() - t0; alive = aq.poll() is None; aq.terminate(); ms = []
+    for l in open(f"{D}/mqtt.txt"):
+        x = l.rstrip("\n").split(" ", 2)
+        if len(x) > 2 and re.search(r"temperature|SWG/PPM|^aqualinkd/(Filter_Pump|Spa)$", x[1], re.I): ms.append((float(x[0]) - t0, x[1].split("/", 1)[1], x[2]))
+    print(f"RESULT {name}: alive={alive}, {len(pk)} packets")
+    for i, m in enumerate(marks):
+        e = marks[i+1][0] if i + 1 < len(marks) else end; q = {}; b = {}; txt = {}
+        for t, w, d in pk:
+            if not m[0] <= t < e: continue
+            if w == "P" and d[0] == 0x48 and d[1] == 0x13 and d[2] in (1, 8, 9, 0x0b, 0x0c, 0x10): q.setdefault(d.hex(" "), []).append(round(t - m[0], 1))
+            if w == "P" and d[0] == 0x48 and d[1] not in (0, 2, 7, 0x13): b.setdefault(d.hex(" "), []).append(round(t - m[0], 1))
+            if w == "P" and d[0] == main_id and d[1] == 3 and b"TEMP" in d: txt.setdefault(re.sub(rb"[^ -~]", b"", d[3:]).decode().strip(), []).append(round(t - m[0], 1))
+        f = lambda z: {k: (len(v), v[:3]) for k, v in z.items()}
+        print(f"RESULT {name} {m[1]:9} to adapter {f(q)} other {f(b)} | panel text {f(txt)}")
+        print(f"RESULT {name}   published {[(round(t - m[0], 1), k, v) for t, k, v in ms if m[0] <= t < e][:24]}")
+    os.system(f"grep -aE 'DIP|Temp is|Salt' {D}/log | sed -E 's/^[^A-Z]*//' | sort | uniq -c | head -20 | sed 's/^/RESULT {name} log /'")
+    for p in (pc, sio): p.terminate()
+    sys.exit()
 # --- the modes, in the order the panel's button goes round
 marks = []; polls = []
 def poll():

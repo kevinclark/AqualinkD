@@ -9,6 +9,7 @@ void queueGetProgramData(emulation_type source_type, struct aqualinkdata *aqdata
 int PANEL_SIZE() { return 8; }
 int sprintFrame(char *buff, int buff_size, const unsigned char *packet_buffer, int packet_length) { return 0; }
 
+static const unsigned char get_opmode[] = {0x00, 0x01, RS_SA_OPMODE, 0x05};
 static struct aqualinkdata aq;
 
 static void mode_reply(unsigned char mode) {
@@ -24,7 +25,7 @@ static bool mode_asked(void) {
   for (int i = 0; i < 200; i++) {
     process_rssadapter_packet(p, sizeof(p), &aq);
     while (_rssa_q_length > 0) {
-      asked |= memcmp(get_rssa_cmd(CMD_STATUS), getOpMode, 4) == 0;
+      asked |= memcmp(get_rssa_cmd(CMD_STATUS), get_opmode, 4) == 0;
       remove_rssa_cmd();
     }
   }

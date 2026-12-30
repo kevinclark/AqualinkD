@@ -8,8 +8,8 @@ jobs:
       matrix:
         include:
           - {n: master-hide, k: rs, ref: 84c13460744b07da7cbc509ddbedeb46c01bde38, temps: 1, hide: 1}
-          - {n: fix-hide, k: rs, ref: 1f0a2ff99bdeb474299844e57f9c7b50e937f38e, temps: 1, hide: 1}
-          - {n: fix-zero, k: rs, ref: 1f0a2ff99bdeb474299844e57f9c7b50e937f38e, temps: 1, zero: 1}
+          - {n: fix-hide, k: rs, ref: d1fdaf05e2a2a42d0abfa8bfd7d5f7c865b0ed9d, temps: 1, hide: 1}
+          - {n: fix-zero, k: rs, ref: d1fdaf05e2a2a42d0abfa8bfd7d5f7c865b0ed9d, temps: 1, zero: 1}
     runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 40
